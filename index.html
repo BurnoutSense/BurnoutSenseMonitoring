@@ -1,0 +1,2744 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BurnoutSense | Early Burnout Detection System</title>
+    <!-- Tailwind CSS untuk tata letak modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome untuk ikon -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js untuk visualisasi grafis -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Pemuatan Firebase Compat CDN Tradisional (Sangat Stabil & Bebas Kendala Klik di Netlify) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        theme: {
+                            50: '#FDFBF7',   // Cream Susu Alami Hangat (Bebas Putih Dingin)
+                            100: '#F4EAE1',  // Latte Cream Soft (Background Card Utama)
+                            200: '#EADBC8',  // Cream Medium / Caramel Soft (Background Element)
+                            300: '#DAC0A3',  // Cokelat Susu Terang
+                            500: '#8D6E63',  // Cokelat Latte Hangat (Aksen Utama)
+                            600: '#7D5A50',  // Cokelat Sedang
+                            700: '#5D4037',  // Cokelat Tua / Espresso
+                            900: '#3E2723',  // Cokelat Hitam (Espresso Pekat)
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #FDFBF7;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #DAC0A3;
+            border-radius: 4px;
+        }
+        .card-shadow {
+            box-shadow: 0 20px 40px -15px rgba(62, 39, 35, 0.12);
+        }
+        /* Animasi kustom untuk lingkaran pernapasan Zen Space */
+        @keyframes breathe-inhale {
+            0% { transform: scale(1); background-color: rgba(141, 110, 99, 0.15); }
+            100% { transform: scale(1.4); background-color: rgba(141, 110, 99, 0.4); }
+        }
+        @keyframes breathe-hold {
+            0% { transform: scale(1.4); background-color: rgba(141, 110, 99, 0.4); }
+            100% { transform: scale(1.4); background-color: rgba(125, 90, 80, 0.5); }
+        }
+        @keyframes breathe-exhale {
+            0% { transform: scale(1.4); background-color: rgba(125, 90, 80, 0.5); }
+            100% { transform: scale(1); background-color: rgba(141, 110, 99, 0.15); }
+        }
+        .breathe-circle {
+            transition: all cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="bg-[#FDFBF7] text-[#3E2723] min-h-screen font-sans flex flex-col justify-between overflow-x-hidden">
+
+    <!-- Header Navbar -->
+    <header class="border-b border-theme-200 bg-[#FDFBF7]/95 sticky top-0 z-40 backdrop-blur">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center flex-wrap gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-theme-500 text-white w-10 h-10 rounded-xl flex items-center justify-center shadow-lg shadow-theme-500/20">
+                    <i class="fas fa-brain text-lg"></i>
+                </div>
+                <div>
+                    <span class="font-extrabold text-xl tracking-tight text-theme-900 block">BURNOUT<span class="text-theme-500">SENSE</span></span>
+                    <span class="text-[10px] text-theme-600 font-bold block -mt-1">By MindBridge Team &bull; Pusat Edukasi & Deteksi Dini</span>
+                </div>
+            </div>
+            
+            <!-- Indikator Sinkronisasi Database dan Status User -->
+            <div class="flex items-center gap-3 flex-wrap">
+                <!-- Status Koneksi Database -->
+                <div id="db-status-badge" class="flex items-center gap-2 px-3 py-1 bg-amber-100/80 text-amber-900 rounded-full border border-amber-200 text-xs font-semibold shadow-sm">
+                    <span id="db-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span id="db-status-text">Menghubungkan Database...</span>
+                </div>
+
+                <div id="user-status-badge" class="hidden items-center gap-2 px-3 py-1 bg-theme-200 rounded-full border border-theme-300 text-xs text-theme-800">
+                    <span class="w-2.5 h-2.5 bg-emerald-650 rounded-full animate-pulse"></span>
+                    <span id="nav-user-name">Sesi Aktif</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten Utama -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 flex flex-col justify-center items-center my-6 font-sans">
+        
+        <!-- ================= SISI PENGGUNA (WEB APP CONTAINER) ================= -->
+        <div id="container-user" class="w-full max-w-4xl mx-auto bg-theme-100 rounded-3xl border border-theme-200 card-shadow flex flex-col overflow-hidden" style="min-height: 620px;">
+            
+            <!-- Menu Tab Atas Utama (Pusat Navigasi Edukatif Berkelanjutan) -->
+            <div class="bg-theme-200/50 p-2 flex border-b border-theme-200 flex-wrap gap-1">
+                <button onclick="switchTab('education')" id="tab-btn-education" class="flex-grow sm:flex-grow-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 bg-theme-500 text-white shadow-sm">
+                    <i class="fas fa-book-open"></i> Edukasi Burnout
+                </button>
+                <button onclick="switchTab('assessment-flow')" id="tab-btn-assessment-flow" class="flex-grow sm:flex-grow-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 text-theme-700 hover:bg-theme-200">
+                    <i class="fas fa-square-poll-horizontal"></i> Asesmen (20 Soal Test)
+                </button>
+                <!-- TAB: RUANG TENANG & HISTORI -->
+                <button onclick="switchTab('zen-space')" id="tab-btn-zen-space" class="flex-grow sm:flex-grow-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 text-theme-700 hover:bg-theme-200">
+                    <i class="fas fa-mug-hot"></i> Ruang Tenang & Riwayat
+                </button>
+                <button onclick="switchTab('counseling-room')" id="tab-btn-counseling-room" class="flex-grow sm:flex-grow-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 text-theme-700 hover:bg-theme-200">
+                    <i class="fas fa-comments"></i> Ruang Konseling & Chat
+                </button>
+            </div>
+
+            <!-- Area Isi Layar (Tampilan Murni Cream Tanpa Putih Dingin) -->
+            <div class="w-full flex-grow p-6 sm:p-8 flex flex-col justify-between bg-theme-50 relative">
+
+                <!-- Navigation Bar Mini -->
+                <div id="hp-mini-nav" class="hidden justify-between items-center pb-3 border-b border-theme-200 mb-4">
+                    <button onclick="confirmGoHome()" class="text-xs font-bold text-theme-600 hover:text-theme-900 flex items-center gap-1.5 transition">
+                        <i class="fas fa-home"></i> Keluar & Kembali ke Beranda
+                    </button>
+                    <div class="flex gap-3">
+                        <button onclick="switchHPScreen('results')" id="nav-btn-results" class="text-xs font-bold text-theme-600 hover:text-theme-905 hidden"><i class="fas fa-chart-bar mr-1"></i> Hasil Diagnosa</button>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 1: EDUKASI BURNOUT ================= -->
+                <div id="tab-education" class="tab-content flex flex-col justify-between h-full py-2">
+                    <div>
+                        <!-- Header Edukasi -->
+                        <div class="text-center max-w-2xl mx-auto mb-8">
+                            <span class="text-[10px] bg-theme-200 text-theme-700 px-3 py-1 rounded-full font-bold uppercase tracking-wider">MindBridge Academy</span>
+                            <h2 class="text-3xl font-extrabold text-theme-900 mt-2">Mengenal Lebih Dekat Kejenuhan Akademik</h2>
+                            <p class="text-xs text-theme-650 mt-1.5">Sebelum melakukan perubahan, mari pahami terlebih dahulu kondisi kesehatan psikologis belajar kita secara komprehensif.</p>
+                        </div>
+
+                        <!-- Grid Materi Edukatif -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            
+                            <!-- Bagian 1: Apa itu Burnout? -->
+                            <div class="bg-theme-100 p-5 rounded-2xl border border-theme-200 shadow-sm flex gap-4">
+                                <div class="w-12 h-12 bg-theme-300 text-theme-700 rounded-xl flex items-center justify-center text-xl shrink-0"><i class="fas fa-question-circle"></i></div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-theme-900">Apa itu Kejenuhan Akademik?</h4>
+                                    <p class="text-[11px] text-theme-750 mt-1.5 leading-relaxed">
+                                        Menurut organisasi kesehatan dunia (WHO), burnout merupakan sindrom psikologis akibat paparan stres kronis yang gagal dikelola dengan baik. Di lingkup perkuliahan, hal ini mewujud sebagai rasa lelah berkepanjangan terhadap materi pelajaran, tugas, dan tekanan ujian harian.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Bagian 2: Mengapa Harus Aware? -->
+                            <div class="bg-theme-100 p-5 rounded-2xl border border-theme-200 shadow-sm flex gap-4">
+                                <div class="w-12 h-12 bg-theme-300 text-theme-700 rounded-xl flex items-center justify-center text-xl shrink-0"><i class="fas fa-eye"></i></div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-theme-900">Mengapa Kita Harus Peduli?</h4>
+                                    <p class="text-[11px] text-theme-750 mt-1.5 leading-relaxed">
+                                        Kejenuhan yang dibiarkan tanpa adanya intervensi dini dapat memicu deplesi energi kognitif, mengikis motivasi intrinsik untuk mengeksplorasi ilmu, menurunkan tingkat resiliensi, hingga berdampak buruk pada performa indeks prestasi akademik.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Bagian 3: Dampak & Efek Burnout -->
+                            <div class="bg-theme-100 p-5 rounded-2xl border border-theme-200 shadow-sm flex gap-4">
+                                <div class="w-12 h-12 bg-theme-300 text-theme-700 rounded-xl flex items-center justify-center text-xl shrink-0"><i class="fas fa-shield-virus"></i></div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-theme-900">Dampak & Efek yang Ditimbulkan</h4>
+                                    <p class="text-[11px] text-theme-750 mt-1.5 leading-relaxed">
+                                        Kejenuhan memicu tiga dimensi gangguan: kelelahan fisik (somatik), sinisme/sikap apatis terhadap aktivitas kuliah, serta penurunan rasa percaya diri (efikasi diri). Hal ini juga sering disertai dengan penurunan kualitas tidur dan kecemasan tinggi.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Bagian 4: Penanggulangan -->
+                            <div class="bg-theme-100 p-5 rounded-2xl border border-theme-200 shadow-sm flex gap-4">
+                                <div class="w-12 h-12 bg-theme-300 text-theme-700 rounded-xl flex items-center justify-center text-xl shrink-0"><i class="fas fa-hand-holding-medical"></i></div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-theme-900">Strategi Penanggulangan Efektif</h4>
+                                    <p class="text-[11px] text-theme-750 mt-1.5 leading-relaxed">
+                                        Langkah awal dimulai dari pembatasan waktu belajar yang tegas (boundaries), penerapan teknik relaksasi neuromuskular, serta membangun komunikasi asertif dengan keluarga terkait kapasitas belajar Anda. Jangan ragu mencari konseling psikologi jika diperlukan.
+                                    </p>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <!-- CTA ke Asesmen -->
+                        <div class="bg-theme-100 border border-theme-200 p-6 rounded-2xl text-center mt-8 max-w-xl mx-auto card-shadow">
+                            <h4 class="text-xs font-bold text-theme-900 tracking-wide uppercase">Evaluasi Kondisimu Sekarang</h4>
+                            <p class="text-xs text-theme-750 mt-1">Kami telah menyediakan instrumen terukur yang dirancang khusus untuk memetakan kondisi psikologis belajar Anda.</p>
+                            <button onclick="switchTab('assessment-flow')" class="mt-4 px-6 py-2.5 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold shadow transition duration-200">
+                                Mulai 20 Soal Test <i class="fas fa-chevron-right ml-1"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 2: ASESMEN FLOW ================= -->
+                <div id="tab-assessment-flow" class="tab-content hidden flex-col justify-between h-full py-2">
+                    
+                    <!-- SCREEN 1: LANDING -->
+                    <div id="screen-landing" class="screen flex flex-col justify-between h-full py-4">
+                        <div class="text-center">
+                            <div class="w-20 h-20 bg-theme-200 text-theme-500 rounded-2xl flex items-center justify-center text-4xl mx-auto mb-5 border border-theme-300">
+                                <i class="fas fa-square-poll-horizontal"></i>
+                            </div>
+                            <h3 class="text-2xl font-extrabold text-theme-900 font-bold">Asesmen Indeks Kejenuhan</h3>
+                            <p class="text-xs text-theme-650 max-w-md mx-auto mt-2">
+                                Halaman pengujian ini dilindungi secara privat. Silakan masuk sesi atau daftarkan akun akademik Anda terlebih dahulu untuk memulai pengisian kuesioner.
+                            </p>
+
+                            <!-- Tagline Tim -->
+                            <div class="max-w-md mx-auto bg-theme-100 border border-theme-200 rounded-2xl p-4 my-6 shadow-sm">
+                                <p class="text-xs text-theme-750 italic font-bold leading-relaxed text-center">
+                                    "Understand Your Burnout Before It Understands You."
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Tombol Pilihan Sesi Responden -->
+                        <div class="flex flex-col gap-2 max-w-xs mx-auto w-full mt-4">
+                            <button onclick="nextScreen('login')" class="w-full py-3 bg-theme-500 hover:bg-theme-600 text-white rounded-xl font-bold text-xs transition shadow-md">
+                                Masuk Sesi Responden
+                            </button>
+                            <button onclick="nextScreen('register')" class="w-full py-3 bg-theme-200 border border-theme-300 hover:bg-theme-300 text-theme-800 rounded-xl font-bold text-xs transition">
+                                Daftar Akun Baru
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SCREEN 2: LOGIN PAGE -->
+                    <div id="screen-login" class="screen hidden flex flex-col justify-between h-full py-4">
+                        <div class="max-w-md mx-auto w-full">
+                            <div class="mb-6">
+                                <h3 class="text-2xl font-extrabold text-theme-900">Masuk Sesi Asesmen</h3>
+                                <p class="text-xs text-theme-600 mt-1">Gunakan kredensial akun Anda untuk mengakses profil kesehatan belajar.</p>
+                            </div>
+
+                            <div class="space-y-4 my-6">
+                                <div>
+                                    <label class="block text-xs font-bold text-theme-700 mb-1.5">Email Akademik</label>
+                                    <input type="email" id="login-email" class="w-full bg-[#FAF6F0] border border-theme-200 text-theme-900 rounded-xl px-4 py-3 text-xs focus:outline-none focus:border-theme-500" placeholder="nama@kampus.id">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-theme-700 mb-1.5">Kata Sandi</label>
+                                    <div class="relative">
+                                        <input type="password" id="login-pass" class="w-full bg-[#FAF6F0] border border-theme-200 text-theme-900 rounded-xl pl-4 pr-10 py-3 text-xs focus:outline-none focus:border-theme-500" placeholder="••••••••">
+                                        <button type="button" onclick="togglePasswordVisibility('login-pass', 'login-pass-icon')" class="absolute right-3 top-1/2 -translate-y-1/2 text-theme-600 hover:text-theme-900">
+                                            <i id="login-pass-icon" class="fas fa-eye"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <!-- Fitur Reset Password Link -->
+                                <div class="text-right">
+                                    <button onclick="openResetPasswordModal()" class="text-xs font-semibold text-theme-500 hover:underline">Lupa Kata Sandi?</button>
+                                </div>
+                            </div>
+
+                            <div class="space-y-4 pt-4 border-t border-theme-200">
+                                <button onclick="handleLogin()" class="w-full py-3 bg-theme-500 hover:bg-theme-600 text-white rounded-xl font-bold text-xs transition shadow-md">
+                                    Masuk Sesi
+                                </button>
+                                <div class="flex flex-col sm:flex-row justify-between items-center gap-2 pt-2">
+                                    <button onclick="nextScreen('landing')" class="text-xs font-bold text-theme-600 hover:text-theme-900 flex items-center gap-1.5 transition">
+                                        <i class="fas fa-arrow-left"></i> Kembali
+                                    </button>
+                                    <p class="text-xs text-theme-600">Belum memiliki akun? 
+                                        <button onclick="nextScreen('register')" class="text-theme-500 font-bold hover:underline ml-1">Daftar Baru</button>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SCREEN 3: REGISTER PAGE -->
+                    <div id="screen-register" class="screen hidden flex flex-col justify-between h-full py-4">
+                        <div class="max-w-md mx-auto w-full">
+                            <div class="mb-4">
+                                <h3 class="text-2xl font-extrabold text-theme-900">Daftar Akun Baru</h3>
+                            </div>
+                            
+                            <!-- Tagline di halaman register -->
+                            <div class="bg-theme-100 p-4 rounded-xl border border-theme-200 leading-relaxed text-center mb-6 shadow-inner">
+                                <p class="text-xs text-theme-700 font-bold italic">
+                                    "Understand Your Burnout Before It Understands You."
+                                </p>
+                            </div>
+
+                            <div class="space-y-4 my-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-theme-700 mb-1.5">Email Akademik</label>
+                                    <input type="email" id="reg-email" class="w-full bg-[#FAF6F0] border border-theme-200 text-theme-900 rounded-xl px-4 py-3 text-xs focus:outline-none focus:border-theme-500" placeholder="nama@kampus.id">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-theme-700 mb-1.5">Kata Sandi Baru</label>
+                                    <div class="relative">
+                                        <input type="password" id="reg-pass" class="w-full bg-[#FAF6F0] border border-theme-200 text-theme-900 rounded-xl pl-4 pr-10 py-3 text-xs focus:outline-none focus:border-theme-500" placeholder="Buat kata sandi">
+                                        <button type="button" onclick="togglePasswordVisibility('reg-pass', 'reg-pass-icon')" class="absolute right-3 top-1/2 -translate-y-1/2 text-theme-600 hover:text-theme-900">
+                                            <i id="reg-pass-icon" class="fas fa-eye"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="space-y-3 pt-4 border-t border-theme-200 mt-6">
+                                <button onclick="handleRegister()" class="w-full py-3 bg-theme-500 hover:bg-theme-600 text-white rounded-xl font-bold text-xs transition shadow-md">
+                                    Buat Akun Sesi
+                                </button>
+                                <div class="flex justify-between items-center text-xs mt-3">
+                                    <button onclick="nextScreen('landing')" class="font-bold text-theme-600 hover:text-theme-900 transition flex items-center gap-1">
+                                        <i class="fas fa-arrow-left"></i> Kembali
+                                    </button>
+                                    <button onclick="nextScreen('login')" class="font-bold text-theme-500 hover:underline">
+                                        Sudah punya akun? Masuk
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SCREEN 4: BIODATA FORM PAGE -->
+                    <div id="screen-biodata" class="screen hidden flex flex-col justify-between h-full py-2">
+                        <div>
+                            <span class="text-theme-500 text-2xl"><i class="fas fa-id-card"></i></span>
+                            <h3 class="text-xl font-bold text-theme-900 mt-1">Lengkapi Profil Mahasiswa</h3>
+                            <p class="text-xs text-theme-600">Mohon lengkapi data diri Anda secara jujur sebelum memulai pengisian.</p>
+                        </div>
+
+                        <div class="space-y-4 my-4 overflow-y-auto max-h-[380px] pr-2 custom-scrollbar">
+                            <div>
+                                <label class="block text-xs font-bold text-theme-700 mb-1.5">Nama Lengkap</label>
+                                <input type="text" id="bio-name" class="w-full bg-[#FAF6F0] border border-theme-200 text-theme-900 rounded-xl px-4 py-3 text-xs focus:outline-none focus:border-theme-500" placeholder="Masukkan nama lengkap">
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-theme-700 mb-1.5">Semester Aktif</label>
+                                    <select id="bio-semester" class="w-full bg-[#FAF6F0] border border-theme-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-theme-500 text-theme-900 font-semibold">
+                                        <option value="" disabled selected>Pilih Semester...</option>
+                                        <option value="1">Semester 1</option>
+                                        <option value="2">Semester 2</option>
+                                        <option value="3">Semester 3</option>
+                                        <option value="4">Semester 4</option>
+                                        <option value="5">Semester 5</option>
+                                        <option value="6">Semester 6</option>
+                                        <option value="7">Semester 7</option>
+                                        <option value="8">Semester 8+</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-theme-700 mb-1.5">Fakultas</label>
+                                    <input type="text" id="bio-faculty" class="w-full bg-[#FAF6F0] border border-theme-200 text-theme-900 rounded-xl px-4 py-3 text-xs focus:outline-none focus:border-theme-500" placeholder="Fakultas">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-theme-700 mb-1.5">Program Studi</label>
+                                <input type="text" id="bio-study" class="w-full bg-[#FAF6F0] border border-theme-200 text-theme-900 rounded-xl px-4 py-3 text-xs focus:outline-none focus:border-theme-500" placeholder="Program Studi">
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-theme-700 mb-1.5">Usia (Tahun)</label>
+                                    <input type="number" id="bio-age" class="w-full bg-[#FAF6F0] border border-theme-200 text-theme-900 rounded-xl px-4 py-3 text-xs focus:outline-none focus:border-theme-500" placeholder="Usia">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-theme-700 mb-1.5">Jenis Kelamin</label>
+                                    <select id="bio-gender" class="w-full bg-[#FAF6F0] border border-theme-200 rounded-xl px-3 py-3 text-xs focus:outline-none focus:border-theme-500 text-theme-900 font-semibold">
+                                        <option value="" disabled selected>Pilih Jenis Kelamin...</option>
+                                        <option value="Laki-laki">Laki-laki</option>
+                                        <option value="Perempuan">Perempuan</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex gap-3 pt-3 border-t border-theme-200">
+                            <button onclick="confirmGoHome()" class="w-1/3 py-3 bg-theme-200 hover:bg-theme-300 border border-theme-300 text-theme-700 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1">
+                                <i class="fas fa-home"></i> Beranda
+                            </button>
+                            <button onclick="submitBiodata()" class="w-2/3 py-3 bg-theme-500 hover:bg-theme-600 text-white rounded-xl font-bold text-xs transition shadow-md">
+                                Lanjut ke Asesmen
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SCREEN 5: READY PAGE -->
+                    <div id="screen-ready" class="screen hidden flex flex-col justify-between h-full py-6">
+                        <div class="text-center pt-8">
+                            <div class="w-20 h-20 bg-theme-100 text-theme-500 rounded-full flex items-center justify-center text-3xl mx-auto mb-4 border border-theme-200 animate-pulse">
+                                <i class="fas fa-play"></i>
+                            </div>
+                            <h3 class="text-2xl font-extrabold text-theme-900">Mulai Asesmen Kejenuhan</h3>
+                            <p class="text-sm text-theme-650 max-w-md mx-auto mt-3 leading-relaxed">
+                                Sesi evaluasi singkat berupa <span class="font-bold text-theme-900">20 soal test</span> terkait tingkat kejenuhan akademik Anda. Silakan isi sesuai dengan kondisi aktual Anda beberapa minggu terakhir.
+                            </p>
+                        </div>
+
+                        <div class="flex gap-3 justify-center pt-6">
+                            <button onclick="nextScreen('biodata')" class="w-1/3 py-3 max-w-[150px] bg-theme-200 border border-theme-300 hover:bg-theme-300 text-theme-700 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5">
+                                <i class="fas fa-id-card"></i> Profil
+                            </button>
+                            <button id="btn-start-test-action" onclick="startAssessment()" class="w-2/3 py-3 max-w-[250px] bg-theme-500 hover:bg-theme-600 text-white rounded-xl font-bold text-xs transition shadow-md">
+                                Mulai Sekarang <i class="fas fa-chevron-right ml-1"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SCREEN 6: ASSESSMENT PROCESS -->
+                    <div id="screen-assessment" class="screen hidden flex flex-col justify-between h-full py-2">
+                        <div>
+                            <!-- Header Tes -->
+                            <div class="flex justify-between items-center border-b border-theme-200 pb-3">
+                                <div>
+                                    <span class="text-[9px] font-bold text-theme-500 tracking-wider uppercase">Skala Asesmen Kejenuhan</span>
+                                    <h4 class="text-xs font-bold text-theme-900 mt-0.5" id="assessment-category">Dimensi Evaluasi</h4>
+                                </div>
+                                <span id="assessment-progress" class="text-xs bg-theme-100 text-theme-700 px-3 py-1 rounded-full font-bold">Soal 1/20</span>
+                            </div>
+                            
+                            <!-- Progress Bar visual -->
+                            <div class="w-full bg-theme-100 h-2 rounded-full mt-3 overflow-hidden">
+                                <div id="assessment-progress-bar" class="bg-theme-500 h-full transition-all duration-300" style="width: 5%;"></div>
+                            </div>
+                        </div>
+
+                        <!-- Tempat Pertanyaan -->
+                        <div class="my-6">
+                            <span id="question-index-label" class="text-theme-600 text-[10px] font-bold block mb-1 uppercase tracking-wide">Soal Test 1</span>
+                            <p id="question-text" class="text-sm font-bold text-theme-900 leading-relaxed min-h-[60px]">
+                                Pertanyaan dimuat...
+                            </p>
+                        </div>
+
+                        <!-- Pilihan Likert -->
+                        <div class="space-y-2.5 my-4">
+                            <label class="likert-option flex items-center gap-3 p-3 bg-theme-100 hover:bg-theme-200 rounded-xl cursor-pointer border border-theme-200 transition shadow-sm">
+                                <input type="radio" name="likert" value="1" class="w-4 h-4 text-theme-500 focus:ring-theme-500 border-theme-350">
+                                <span class="text-xs text-theme-700 font-medium">Sangat Tidak Setuju</span>
+                            </label>
+                            <label class="likert-option flex items-center gap-3 p-3 bg-theme-100 hover:bg-theme-200 rounded-xl cursor-pointer border border-theme-200 transition shadow-sm">
+                                <input type="radio" name="likert" value="2" class="w-4 h-4 text-theme-500 focus:ring-theme-500 border-theme-350">
+                                <span class="text-xs text-theme-700 font-medium">Tidak Setuju</span>
+                            </label>
+                            <label class="likert-option flex items-center gap-3 p-3 bg-theme-100 hover:bg-theme-200 rounded-xl cursor-pointer border border-theme-200 transition shadow-sm">
+                                <input type="radio" name="likert" value="3" class="w-4 h-4 text-theme-500 focus:ring-theme-500 border-theme-350">
+                                <span class="text-xs text-theme-700 font-medium">Ragu-ragu / Netral</span>
+                            </label>
+                            <label class="likert-option flex items-center gap-3 p-3 bg-theme-100 hover:bg-theme-200 rounded-xl cursor-pointer border border-theme-200 transition shadow-sm">
+                                <input type="radio" name="likert" value="4" class="w-4 h-4 text-theme-500 focus:ring-theme-500 border-theme-350">
+                                <span class="text-xs text-theme-700 font-medium">Setuju</span>
+                            </label>
+                            <label class="likert-option flex items-center gap-3 p-3 bg-theme-100 hover:bg-theme-200 rounded-xl cursor-pointer border border-theme-200 transition shadow-sm">
+                                <input type="radio" name="likert" value="5" class="w-4 h-4 text-theme-500 focus:ring-theme-500 border-theme-350">
+                                <span class="text-xs text-theme-700 font-medium">Sangat Setuju</span>
+                            </label>
+                        </div>
+
+                        <div class="flex gap-3 pt-3 border-t border-theme-200">
+                            <button onclick="prevQuestion()" id="btn-prev-question" class="w-1/3 py-3 bg-theme-100 border border-theme-200 text-theme-600 hover:bg-theme-200 rounded-xl font-bold text-xs transition">
+                                Sebelumnya
+                            </button>
+                            <button id="btn-next-question-element" onclick="nextQuestion()" class="w-2/3 py-3 bg-theme-500 hover:bg-theme-600 text-white rounded-xl font-bold text-xs transition shadow-md">
+                                Berikutnya
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SCREEN 7: ASSESSMENT COMPLETE SCREEN -->
+                    <div id="screen-complete" class="screen hidden flex flex-col justify-between h-full py-4 text-center">
+                        <div class="pt-6">
+                            <div class="w-16 h-16 bg-emerald-500/10 text-emerald-600 rounded-3xl flex items-center justify-center text-3xl mx-auto mb-4 border border-emerald-100">
+                                <i class="fas fa-check-circle"></i>
+                            </div>
+                            <h3 class="text-2xl font-bold text-theme-900">Rekaman Berhasil</h3>
+                            <p class="text-sm text-theme-600 max-w-md mx-auto mt-2">
+                                Seluruh jawaban Anda untuk <span class="font-bold text-theme-900">20 soal test</span> kejenuhan akademik telah tersimpan secara aman di sistem.
+                            </p>
+                        </div>
+
+                        <div class="my-6 p-5 bg-white rounded-xl border border-theme-200 text-left card-shadow">
+                            <h5 class="text-xs font-bold text-theme-900 flex items-center gap-2"><i class="fas fa-shield-halved text-theme-500 mr-2"></i> Keamanan & Privasi Data Terjamin</h5>
+                            <p class="text-[11px] text-theme-700 mt-1 leading-relaxed">Sistem menganalisis data Anda secara instan dan rahasia untuk menyajikan grafik pemetaan kognitif serta rekomendasi pemulihan yang paling relevan dengan kondisi Anda.</p>
+                        </div>
+
+                        <button id="btn-submit-assessment-action" onclick="submitAssessment()" class="w-full py-3.5 bg-theme-500 hover:bg-theme-600 text-white rounded-xl font-bold text-xs transition shadow-lg shadow-theme-500/20">
+                            Lihat Hasil Rekomendasi Personal <i class="fas fa-chart-pie ml-1.5"></i>
+                        </button>
+                    </div>
+
+                    <!-- SCREEN 8: RECOMMENDATIONS & RESULT PAGE (WITH CHART) -->
+                    <div id="screen-results" class="screen hidden flex flex-col justify-between h-full py-2">
+                        <div class="overflow-y-auto max-h-[520px] pr-2 custom-scrollbar">
+                            <div class="text-center pt-1 mb-4">
+                                <h3 class="text-base font-bold text-theme-900 uppercase tracking-wider">Metrik Diagnosis Personal</h3>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <!-- Diagnosis Card -->
+                                <div class="bg-gradient-to-br from-[#5D4037] to-[#3E2723] text-white p-5 rounded-2xl border border-theme-900 flex flex-col justify-center text-center shadow-md">
+                                    <span class="text-[10px] uppercase font-bold tracking-widest text-theme-100">Tingkat Kejenuhan</span>
+                                    <h2 id="result-burnout-level" class="text-3xl font-black mt-2 text-[#DAC0A3]">-</h2>
+                                    <p id="result-burnout-desc" class="text-xs text-theme-100 mt-2 leading-relaxed">Menganalisis hasil pengisian...</p>
+                                </div>
+
+                                <!-- KOTAK GRAFIK (Chart.js Canvas) -->
+                                <div class="bg-[#FDFBF7] p-4 rounded-2xl border border-theme-200 shadow-sm flex flex-col justify-between">
+                                    <h4 class="text-xs font-bold text-theme-900 mb-2 text-center"><i class="fas fa-chart-simple text-theme-500 mr-1"></i> Distribusi Sumbu Hambatan</h4>
+                                    <div class="w-full" style="height: 130px;">
+                                        <canvas id="userResultChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Contributor Lists -->
+                            <div class="my-4">
+                                <h4 class="text-xs font-bold text-theme-900 mb-2">Faktor Penyebab Utama:</h4>
+                                <div id="contributors-container" class="flex flex-wrap gap-2">
+                                    <!-- Diisi Dinamis -->
+                                </div>
+                            </div>
+
+                            <!-- Recommendations Card Stack -->
+                            <div class="my-4">
+                                <h4 class="text-xs font-bold text-theme-900 mb-2">Rekomendasi Penanganan Mandiri:</h4>
+                                <div id="recommendations-stack" class="space-y-3">
+                                    <!-- Diisi Dinamis -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tombol Aksi Bawah -->
+                        <div class="flex gap-3 pt-3 border-t border-theme-200 mt-4">
+                            <button onclick="switchTab('counseling-room')" class="w-1/2 py-3 bg-theme-500 hover:bg-theme-600 text-white rounded-xl font-bold text-xs transition shadow flex items-center justify-center gap-1.5">
+                                <i class="fas fa-comments"></i> Hubungi Konselor (Chat)
+                            </button>
+                            <button onclick="resetAllDataAndSession()" class="w-1/2 py-3 bg-theme-200 hover:bg-theme-300 text-theme-700 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1">
+                                <i class="fas fa-sign-out-alt"></i> Selesai & Keluar Sesi
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 3: COUNSELING ROOM & CHAT WITH ADMIN ================= -->
+                <div id="tab-counseling-room" class="tab-content hidden flex-col justify-between h-full py-1">
+                    <div class="flex flex-col h-full">
+                        
+                        <!-- Mini Edukasi Atas Chat -->
+                        <div id="counseling-intro" class="bg-theme-100 p-4 rounded-2xl border border-theme-200 mb-3 shadow-sm">
+                            <h4 class="text-sm font-bold text-theme-900 flex items-center gap-1.5">
+                                <i class="fas fa-hand-holding-heart text-theme-500"></i> Ruang Aman Berbagi Cerita &mdash; MindBridge
+                            </h4>
+                            <p class="text-[11px] text-theme-700 mt-1 leading-relaxed">
+                                Kejenuhan belajar (burnout) adalah proses bertahap. Mencurahkan isi pikiran dan menceritakan hambatan Anda secara asertif kepada konselor kami adalah langkah awal pemulihan yang sangat baik. Kerahasiaan Anda terlindungi sepenuhnya.
+                            </p>
+                        </div>
+
+                        <!-- Chat Messages Container -->
+                        <div id="chat-messages-container" class="flex-grow bg-[#FDFBF7] border border-theme-200 rounded-xl p-4 overflow-y-auto custom-scrollbar flex flex-col gap-3 mb-3" style="max-height: 280px; min-height: 200px;">
+                            <!-- Pesan pembuka bawaan -->
+                            <div class="bg-theme-200 border border-theme-300 p-3 rounded-lg text-xs text-theme-900 self-start max-w-[85%]">
+                                <span class="font-bold block text-theme-700 text-[10px] mb-0.5">Layanan Akademik</span>
+                                Halo, saya konselor MindBridge. Jika Anda merasa lelah, tertekan dengan beban tugas, atau cemas dengan ekspektasi perkuliahan, tuliskan keluh kesah Anda di sini secara bebas.
+                            </div>
+                        </div>
+
+                        <!-- Chat Input Box -->
+                        <div class="flex gap-2 items-center pt-2 border-t border-theme-200">
+                            <input type="text" id="chat-input-field" onkeypress="handleChatKeyPress(event)" class="flex-grow bg-theme-100 border border-theme-200 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:border-theme-500 text-theme-900" placeholder="Ceritakan yang Anda rasakan di sini...">
+                            <button onclick="sendChatMessage()" class="w-10 h-10 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs transition flex items-center justify-center shadow shrink-0">
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 4: ZEN SPACE & ASSESSMENT HISTORY ================= -->
+                <div id="tab-zen-space" class="tab-content hidden flex-col justify-between h-full py-2">
+                    <div class="space-y-6">
+                        <!-- Header Zen Space -->
+                        <div class="text-center max-w-xl mx-auto">
+                            <h3 class="text-xl font-extrabold text-theme-900">Ruang Zen & Riwayat Pemulihan</h3>
+                            <p class="text-xs text-theme-600">Ambil jeda sejenak untuk menenangkan diri dan pantau kemajuan pemulihan psikologis Anda.</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <!-- Kiri: Coffee Mood Tracker & Tren Riwayat -->
+                            <div class="space-y-4">
+                                <!-- Coffee Mood Logger -->
+                                <div class="bg-theme-100 p-5 rounded-2xl border border-theme-200 shadow-sm">
+                                    <h4 class="text-xs font-bold text-theme-900 flex items-center gap-1.5 mb-1">
+                                        <i class="fas fa-coffee text-theme-500"></i> Catat Suasana Hati Harian Anda
+                                    </h4>
+                                    <p class="text-[10px] text-theme-600 mb-3">Ekspresikan perasaan Anda hari ini lewat pilihan rasa kopi hangat di bawah ini:</p>
+                                    
+                                    <div class="flex justify-between items-center gap-2 flex-wrap sm:flex-nowrap">
+                                        <button onclick="logDailyMood('Sangat Jenuh dan Lelah Berat', 'fa-mug-hot', 'text-[#3E2723]')" class="flex flex-col items-center bg-[#FDFBF7] hover:bg-theme-200 p-2 rounded-xl border border-theme-200 flex-1 transition-all duration-200">
+                                            <i class="fas fa-mug-hot text-lg text-amber-955"></i>
+                                            <span class="text-[9px] font-bold mt-1">Espresso</span>
+                                            <span class="text-[7px] text-theme-600 font-semibold mt-0.5 text-center leading-tight">Sangat Jenuh & Lelah</span>
+                                        </button>
+                                        <button onclick="logDailyMood('Mulai Lelah dan Kurang Fokus', 'fa-coffee', 'text-theme-600')" class="flex flex-col items-center bg-[#FDFBF7] hover:bg-theme-200 p-2 rounded-xl border border-theme-200 flex-1 transition-all duration-200">
+                                            <i class="fas fa-coffee text-lg text-theme-600"></i>
+                                            <span class="text-[9px] font-bold mt-1">Macchiato</span>
+                                            <span class="text-[7px] text-theme-600 font-semibold mt-0.5 text-center leading-tight">Mulai Lelah</span>
+                                        </button>
+                                        <button onclick="logDailyMood('Tenang, Santai, dan Netral', 'fa-mug-hot', 'text-amber-700')" class="flex flex-col items-center bg-[#FDFBF7] hover:bg-theme-200 p-2 rounded-xl border border-theme-200 flex-1 transition-all duration-200">
+                                            <i class="fas fa-mug-hot text-lg text-amber-600"></i>
+                                            <span class="text-[9px] font-bold mt-1">Latte</span>
+                                            <span class="text-[7px] text-theme-600 font-semibold mt-0.5 text-center leading-tight">Tenang & Netral</span>
+                                        </button>
+                                        <button onclick="logDailyMood('Bersemangat dan Penuh Energi', 'fa-glass-water', 'text-amber-500')" class="flex flex-col items-center bg-[#FDFBF7] hover:bg-theme-200 p-2 rounded-xl border border-theme-200 flex-1 transition-all duration-200">
+                                            <i class="fas fa-mug-hot text-lg text-yellow-605"></i>
+                                            <span class="text-[9px] font-bold mt-1">Mocha</span>
+                                            <span class="text-[7px] text-theme-600 font-semibold mt-0.5 text-center leading-tight">Bersemangat</span>
+                                        </button>
+                                    </div>
+                                    <div id="mood-status-box" class="hidden mt-3 text-center bg-theme-200 p-2 rounded-xl border border-theme-300 text-[10px] font-bold"></div>
+                                </div>
+
+                                <!-- Riwayat Hasil Asesmen -->
+                                <div class="bg-theme-100 p-5 rounded-2xl border border-theme-200 shadow-sm flex flex-col justify-between" style="min-height: 180px;">
+                                    <div>
+                                        <h4 class="text-xs font-bold text-theme-900 flex items-center gap-1.5 mb-1">
+                                            <i class="fas fa-history text-theme-500"></i> Riwayat Progress Asesmen Anda
+                                        </h4>
+                                        <p class="text-[10px] text-theme-600 mb-3">Daftar rekam pengisian 20 soal test akademik terdahulu.</p>
+                                    </div>
+                                    <div id="zen-history-list" class="space-y-1.5 overflow-y-auto max-h-[140px] pr-1 custom-scrollbar text-[10px]">
+                                        <div class="text-center text-theme-500 py-4">Belum melakukan pengisian kuesioner.</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Kanan: Latihan Pernapasan Relaksasi Metronomis -->
+                            <div class="bg-theme-100 p-5 rounded-2xl border border-theme-200 shadow-sm flex flex-col justify-between items-center text-center">
+                                <div class="w-full">
+                                    <h4 class="text-xs font-bold text-theme-900 flex items-center justify-center gap-1.5 mb-1">
+                                        <i class="fas fa-circle-notch text-theme-500"></i> Latihan Pernapasan Rileks (4-7-8)
+                                    </h4>
+                                    <p class="text-[10px] text-theme-600">Teknik pernapasan metronomis untuk mereduksi distres akademik.</p>
+                                </div>
+
+                                <!-- Metronom Visual Lingkaran Interaktif -->
+                                <div class="my-6 flex flex-col items-center justify-center relative" style="height: 150px; width: 100%;">
+                                    <div id="breathing-circle-outer" class="w-24 h-24 rounded-full bg-theme-500/20 flex items-center justify-center breathe-circle">
+                                        <div id="breathing-circle-inner" class="w-16 h-16 rounded-full bg-theme-500 flex items-center justify-center text-white text-xs font-black shadow-inner">
+                                            <span id="breathing-timer">4s</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="w-full">
+                                    <span id="breathing-state-text" class="text-xs font-bold text-theme-700 block mb-3">Tarik Napas (Hembuskan perlahan)</span>
+                                    <button onclick="toggleBreathingGuide()" id="breathing-guide-btn" class="px-5 py-2 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold transition shadow-md">
+                                        Mulai Latihan
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+
+        <!-- ================= SISI ADMIN (DASHBOARD) - SECURED INTERFACE ================= -->
+        <div id="container-admin" class="w-full hidden bg-theme-100 rounded-3xl border border-theme-200 p-6 shadow-xl flex-col font-sans">
+            
+            <!-- Admin Top Stats -->
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-theme-200 pb-5 mb-6 gap-4">
+                <div>
+                    <h2 class="text-2xl font-black text-theme-900 flex items-center gap-2">
+                        <i class="fas fa-shield-halved text-theme-500"></i> Ruang Konseling & Dashboard Diagnosis
+                    </h2>
+                    <p class="text-theme-600 text-xs">Evaluasi komprehensif, pemantauan log pengisian mahasiswa, dan koordinasi chat bimbingan konseling real-time.</p>
+                </div>
+                
+                <div class="flex gap-2">
+                    <button onclick="switchRole('user')" class="px-4 py-2 bg-[#FDFBF7] border border-theme-200 text-theme-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fas fa-chevron-left"></i> Kembali ke Layanan Mahasiswa
+                    </button>
+                    <div class="flex items-center gap-2 bg-[#FDFBF7] px-3 py-2 rounded-xl border border-theme-200 text-xs text-theme-700 shadow-sm">
+                        <span class="w-2 h-2 bg-emerald-500 rounded-full animate-ping"></span>
+                        <span class="font-bold">Database Cloud Tersinkron</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analitik Visual Dasbor Admin (Fitur: Pie/Doughnut Chart & Bar Chart Kumulatif) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <!-- Chart 1: Persentase Tingkat Kejenuhan -->
+                <div class="bg-theme-50 p-5 rounded-2xl border border-theme-200 shadow-sm flex flex-col justify-between">
+                    <h3 class="text-xs font-bold text-theme-900 mb-3"><i class="fas fa-chart-pie text-theme-500 mr-1.5"></i> Persentase Tingkat Kejenuhan Responden</h3>
+                    <div class="w-full flex justify-center" style="height: 160px;">
+                        <canvas id="adminPieChartCanvas"></canvas>
+                    </div>
+                </div>
+                <!-- Chart 2: Faktor Kontributor Utama -->
+                <div class="bg-theme-50 p-5 rounded-2xl border border-theme-200 shadow-sm flex flex-col justify-between">
+                    <h3 class="text-xs font-bold text-theme-900 mb-3"><i class="fas fa-chart-bar text-theme-500 mr-1.5"></i> Distribusi Faktor Kontributor Utama</h3>
+                    <div class="w-full" style="height: 160px;">
+                        <canvas id="adminFactorChartCanvas"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Layout Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                
+                <!-- Left: Stats Counters & Table & Search Tools -->
+                <div id="admin-main-left-panel" class="lg:col-span-2 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-[#FAF6F0] border border-theme-200 p-4 rounded-2xl flex justify-between items-center shadow-sm">
+                            <div>
+                                <span class="text-theme-600 text-xs font-bold">Total Responden</span>
+                                <h3 id="admin-total-users" class="text-3xl font-extrabold text-theme-900 mt-1">-</h3>
+                            </div>
+                            <div class="w-12 h-12 bg-theme-100 text-theme-500 rounded-xl flex items-center justify-center text-xl">
+                                <i class="fas fa-users"></i>
+                            </div>
+                        </div>
+
+                        <div class="bg-[#FAF6F0] border border-theme-200 p-4 rounded-2xl flex justify-between items-center shadow-sm">
+                            <div>
+                                <span class="text-theme-600 text-xs font-bold">Rerata Indeks Total</span>
+                                <h3 id="admin-avg-score" class="text-3xl font-extrabold text-theme-900 mt-1">-</h3>
+                            </div>
+                            <div class="w-12 h-12 bg-[#8D6E63]/10 text-theme-500 rounded-xl flex items-center justify-center text-xl">
+                                <i class="fas fa-gauge-high"></i>
+                            </div>
+                        </div>
+
+                        <div class="bg-[#FAF6F0] border border-theme-200 p-4 rounded-2xl flex justify-between items-center shadow-sm">
+                            <div>
+                                <span class="text-theme-600 text-xs font-bold">Kategori Tinggi (Kritis)</span>
+                                <h3 id="admin-critical-count" class="text-3xl font-extrabold text-red-700 mt-1">-</h3>
+                            </div>
+                            <div class="w-12 h-12 bg-red-50 text-red-700 rounded-xl flex items-center justify-center text-xl">
+                                <i class="fas fa-triangle-exclamation"></i>
+                            </div>
+                        </div>
+
+                        <div class="bg-[#FAF6F0] border border-theme-200 p-4 rounded-2xl flex justify-between items-center shadow-sm">
+                            <div>
+                                <span class="text-theme-600 text-xs font-bold">Kategori Sedang</span>
+                                <h3 id="admin-action-needed" class="text-3xl font-extrabold text-amber-600 mt-1">-</h3>
+                            </div>
+                            <div class="w-12 h-12 bg-amber-50 text-amber-700 rounded-xl flex items-center justify-center text-xl">
+                                <i class="fas fa-hand-holding-medical"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Search and Filtering Tools -->
+                    <div class="bg-[#FAF6F0] border border-theme-200 p-4 rounded-2xl shadow-sm flex flex-wrap gap-3 items-center justify-between">
+                        <div class="flex items-center gap-2 flex-grow max-w-md">
+                            <span class="text-xs font-bold text-theme-700"><i class="fas fa-search"></i> Cari:</span>
+                            <input type="text" id="admin-search-input" oninput="filterAdminSubmissions()" class="flex-grow bg-[#FDFBF7] border border-theme-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-theme-500 text-theme-900" placeholder="Masukkan nama responden...">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-theme-700"><i class="fas fa-filter"></i> Saring Kejenuhan:</span>
+                            <select id="admin-filter-level" onchange="filterAdminSubmissions()" class="bg-[#FDFBF7] border border-theme-200 rounded-xl p-2 text-xs font-semibold text-theme-950 focus:outline-none">
+                                <option value="ALL">Semua Tingkatan</option>
+                                <option value="SANGAT TINGGI">Sangat Tinggi</option>
+                                <option value="SEDANG">Sedang</option>
+                                <option value="RENDAH">Rendah</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Log Tabel Mahasiswa -->
+                    <div class="bg-theme-50 rounded-2xl border border-theme-200 overflow-hidden shadow-sm">
+                        <div class="p-4 border-b border-theme-200 flex justify-between items-center flex-wrap gap-2 bg-[#FAF6F0]">
+                            <h3 class="font-bold text-sm text-theme-900">Log Pengisian Deteksi Dini</h3>
+                            <div class="flex gap-2">
+                                <!-- Tombol Unduh CSV -->
+                                <button onclick="exportToCSV()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 font-semibold">
+                                    <i class="fas fa-file-excel"></i> Unduh Laporan CSV
+                                </button>
+                                <button onclick="populateMockData()" class="px-3.5 py-2 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold transition shadow-sm font-semibold">
+                                    <i class="fas fa-random mr-1"></i> Simulasi Data Mahasiswa
+                                </button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto" style="max-height: 280px;">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-theme-100 text-[10px] font-bold text-theme-700 uppercase tracking-wider border-b border-theme-200">
+                                        <th class="px-4 py-3">Nama Lengkap</th>
+                                        <th class="px-4 py-3">Demografi</th>
+                                        <th class="px-4 py-3">Status</th>
+                                        <th class="px-4 py-3">Rerata Indeks</th>
+                                        <th class="px-4 py-3 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-table-body" class="divide-y divide-theme-200 text-xs text-theme-900">
+                                    <tr>
+                                        <td colspan="5" class="text-center py-6 text-theme-500 font-medium">Mengkoneksikan database cloud...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: REAL-TIME CONSELING CHAT ROOM (FOR ADMIN) -->
+                <div class="bg-theme-50 rounded-2xl border border-theme-200 p-4 shadow-sm flex flex-col justify-between" style="min-height: 380px;">
+                    <div>
+                        <div class="flex justify-between items-center border-b border-theme-200 pb-2 mb-3">
+                            <h3 class="font-bold text-sm text-[#3E2723]"><i class="fas fa-comment-medical text-theme-500 mr-1.5"></i> Respon Konseling Mahasiswa</h3>
+                            <span class="text-[10px] bg-theme-100 text-theme-700 px-2 py-0.5 rounded-full font-bold">Real-time</span>
+                        </div>
+                        
+                        <!-- Chat selector -->
+                        <div class="mb-2">
+                            <label class="block text-[10px] font-bold text-theme-600 mb-1">Pilih Percakapan Mahasiswa:</label>
+                            <select id="admin-chat-selector" onchange="onAdminSelectedChatChange()" class="w-full bg-[#FAF6F0] border border-theme-200 rounded-lg p-2 text-xs font-semibold text-theme-900 focus:outline-none">
+                                <option value="all">Semua Percakapan (Gabungan)</option>
+                            </select>
+                        </div>
+
+                        <!-- Chat message log for admin -->
+                        <div id="admin-chat-messages-log" class="bg-[#FAF6F0] border border-theme-200 rounded-xl p-3 overflow-y-auto custom-scrollbar flex flex-col gap-2" style="height: 200px;">
+                            <div class="text-center text-[10px] text-theme-500 py-10">Pilih obrolan masuk untuk memberikan respons atau edukasi bimbingan.</div>
+                        </div>
+                    </div>
+
+                    <!-- Chat input for admin -->
+                    <div class="flex gap-2 mt-3 pt-2 border-t border-theme-200">
+                        <input type="text" id="admin-chat-input" onkeypress="handleAdminChatKeyPress(event)" class="flex-grow bg-[#FAF6F0] border border-theme-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-theme-500 text-theme-900" placeholder="Ketik pesan konseling...">
+                        <button onclick="sendAdminChatMessage()" class="px-4 py-2 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold transition shadow">
+                            Kirim
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Admin Detail Dialog Modal -->
+    <div id="admin-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 hidden animate-fade-in">
+        <div class="bg-theme-100 border border-theme-200 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scrollbar p-6">
+            
+            <!-- Modal Header (Dengan tombol BACK utama) -->
+            <div class="flex justify-between items-center border-b border-theme-200 pb-4 mb-4">
+                <div class="flex items-center gap-3">
+                    <button onclick="closeAdminModal()" class="px-3 py-1.5 bg-theme-50 hover:bg-theme-200 border border-theme-200 text-theme-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fas fa-arrow-left"></i> Kembali ke Daftar
+                    </button>
+                    <div>
+                        <h3 class="text-lg font-bold text-theme-900" id="modal-title">Lembar Detail Respon Responden</h3>
+                        <p class="text-[11px] text-theme-600">Hasil rincian soal test evaluasi BurnoutSense.</p>
+                    </div>
+                </div>
+                <button onclick="closeAdminModal()" class="text-theme-600 hover:text-theme-900 bg-theme-50 p-2 rounded-xl border border-theme-200">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <!-- Data Diri Box -->
+                <div class="bg-[#FAF6F0] p-4 rounded-2xl border border-theme-200">
+                    <h4 class="font-bold text-xs text-theme-500 mb-3"><i class="fas fa-id-card mr-1.5"></i> Identitas Akademik</h4>
+                    <ul class="space-y-2 text-theme-700 text-xs">
+                        <li><span class="text-theme-600 font-semibold">Nama:</span> <span id="m-name" class="font-bold text-theme-900">-</span></li>
+                        <li><span class="text-theme-600 font-semibold">Semester / Usia:</span> <span id="m-sem-age">-</span></li>
+                        <li><span class="text-theme-600 font-semibold">Fakultas / Prodi:</span> <span id="m-fac-stud">-</span></li>
+                        <li><span class="text-theme-600 font-semibold">Jenis Kelamin:</span> <span id="m-gender">-</span></li>
+                    </ul>
+                </div>
+
+                <!-- Hasil Diagnosis Box -->
+                <div class="bg-[#FAF6F0] p-4 rounded-2xl border border-theme-200">
+                    <h4 class="font-bold text-xs text-theme-500 mb-3"><i class="fas fa-square-poll-vertical mr-1.5"></i> Hasil Evaluasi Klinis</h4>
+                    <ul class="space-y-2 text-theme-700 text-xs">
+                        <li><span class="text-theme-600 font-semibold">Status Kejenuhan:</span> <span id="m-level" class="font-extrabold px-2 py-0.5 rounded text-[10px]">-</span></li>
+                        <li><span class="text-theme-600 font-semibold">Rerata Skor Indeks:</span> <span id="m-score" class="font-bold text-theme-900">-</span></li>
+                        <li><span class="text-theme-600 font-semibold">Tanggal Log Masuk:</span> <span id="m-date" class="text-theme-600">-</span></li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Detail Radar/Bar Chart for Admin -->
+            <div class="bg-[#FAF6F0] p-4 rounded-2xl border border-theme-200 mb-6 shadow-sm">
+                <h4 class="font-bold text-xs text-theme-900 mb-3 text-center"><i class="fas fa-chart-area text-theme-500 mr-1.5"></i> Pola Respon 20 Soal Test</h4>
+                <div class="w-full" style="height: 250px;">
+                    <canvas id="adminDetailChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Detail Poin Jawaban -->
+            <div class="mb-6">
+                <h4 class="font-bold text-xs text-theme-900 mb-3"><i class="fas fa-list-check text-theme-505 mr-1.5"></i> Respon 20 Soal Test</h4>
+                <div class="space-y-2.5" id="modal-answers-container">
+                    <!-- Terisi dinamis -->
+                </div>
+            </div>
+
+            <!-- Modal Footer (Dengan tombol BACK tambahan) -->
+            <div class="flex justify-end gap-3 border-t border-theme-200 pt-4">
+                <button onclick="closeAdminModal()" class="px-5 py-2.5 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow">
+                    <i class="fas fa-arrow-left"></i> Kembali ke Daftar Responden
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Passcode Gate Modal -->
+    <div id="admin-gate-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-[#FAF6F0] border border-theme-200 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="text-center">
+                <div class="w-14 h-14 bg-theme-100 text-theme-500 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-4 border border-theme-200">
+                    <i class="fas fa-lock"></i>
+                </div>
+                <h3 class="text-lg font-bold text-theme-900">Verifikasi Otentikasi Administrator</h3>
+                <p class="text-xs text-theme-600 mt-1">Masukkan kunci sandi otorisasi konselor akademik.</p>
+            </div>
+            <div class="my-5">
+                <input type="password" id="admin-passcode" class="w-full bg-white border border-theme-200 rounded-xl px-4 py-3 text-center text-sm focus:outline-none focus:border-theme-500 text-theme-900 tracking-widest" placeholder="KUNCI SANDI">
+            </div>
+            <div class="flex gap-2">
+                <button onclick="closeAdminGate()" class="w-1/2 py-2.5 bg-white border border-theme-200 text-theme-600 rounded-xl text-xs font-bold transition">Batal</button>
+                <button onclick="verifyAdminPasscode()" class="w-1/2 py-2.5 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold transition">Verifikasi</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DB Setup Modal -->
+    <div id="db-setup-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 hidden animate-fade-in">
+        <div class="bg-[#FAF6F0] border border-theme-200 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="text-center">
+                <div class="w-14 h-14 bg-theme-100 text-theme-500 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-4 border border-theme-200">
+                    <i class="fas fa-database"></i>
+                </div>
+                <h3 class="text-lg font-bold text-theme-900">Atur Database Cloud (Firebase)</h3>
+                <p class="text-xs text-theme-600 mt-1">Tempelkan (paste) konfigurasi Firebase Anda di bawah ini agar data sinkron secara real-time di laptop maupun handphone.</p>
+            </div>
+            <div class="my-4">
+                <textarea id="db-config-input" rows="7" class="w-full bg-white border border-theme-200 rounded-xl p-3 text-xs focus:outline-none focus:border-theme-500 text-theme-900 font-mono" placeholder='{&#10;  "apiKey": "...",&#10;  "authDomain": "...",&#10;  "projectId": "...",&#10;  "storageBucket": "...",&#10;  "messagingSenderId": "...",&#10;  "appId": "..."&#10;}'></textarea>
+                <p class="text-[10px] text-theme-500 mt-1">Salin konfigurasi ini dari Firebase Console Anda > Project Settings.</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="closeDbSetupModal()" class="w-1/2 py-2.5 bg-[#FDFBF7] border border-theme-200 text-theme-600 rounded-xl text-xs font-bold transition">Batal</button>
+                <button onclick="saveDbConfig()" class="w-1/2 py-2.5 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold transition shadow-sm font-semibold">Simpan & Muat Ulang</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reset Password Modal -->
+    <div id="reset-pass-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-[#FAF6F0] border border-theme-200 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="text-center">
+                <div class="w-14 h-14 bg-theme-100 text-theme-500 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-4 border border-theme-200">
+                    <i class="fas fa-key"></i>
+                </div>
+                <h3 class="text-lg font-bold text-theme-900">Pemulihan Kata Sandi</h3>
+                <p class="text-xs text-theme-600 mt-1">Masukkan alamat email akademik Anda yang telah terdaftar untuk mengatur ulang kata sandi.</p>
+            </div>
+            <div class="my-4 space-y-3">
+                <input type="email" id="reset-email-input" class="w-full bg-[#FDFBF7] border border-theme-200 rounded-xl px-4 py-2.5 text-xs focus:outline-none focus:border-theme-500 text-theme-900" placeholder="nama@kampus.id">
+                
+                <!-- Input Password Baru -->
+                <div id="local-reset-fields" class="hidden space-y-2">
+                    <label class="block text-[10px] font-bold text-theme-700">Masukkan Kata Sandi Baru Anda:</label>
+                    <div class="relative">
+                        <input type="password" id="reset-new-pass" class="w-full bg-[#FDFBF7] border border-theme-200 text-theme-900 rounded-xl pl-3 pr-10 py-2.5 text-xs focus:outline-none focus:border-theme-500" placeholder="Kata sandi baru">
+                        <button type="button" onclick="togglePasswordVisibility('reset-new-pass', 'reset-new-pass-icon')" class="absolute right-3 top-1/2 -translate-y-1/2 text-theme-500">
+                            <i id="reset-new-pass-icon" class="fas fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="closeResetPasswordModal()" class="w-1/2 py-2.5 bg-white border border-theme-200 text-theme-600 rounded-xl text-xs font-bold transition">Batal</button>
+                <button onclick="handlePasswordReset()" class="w-1/2 py-2.5 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold transition shadow-sm font-semibold">Kirim Pemulihan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alert Toast -->
+    <div id="custom-toast" class="fixed bottom-4 right-4 bg-theme-900 text-white px-5 py-3.5 rounded-2xl shadow-xl flex items-center gap-3 transition-all duration-300 transform translate-y-20 opacity-0 z-50 border border-theme-700 animate-slide-in">
+        <i id="toast-icon" class="fas fa-info-circle text-theme-300"></i>
+        <span id="toast-message" class="text-xs font-semibold">Notifikasi dimuat...</span>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-theme-200 py-6 bg-theme-100 text-center relative z-10">
+        <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-theme-600 font-semibold">
+            <p>&copy; 2026 MindBridge Team. All rights reserved. Dioptimasi dengan instrumen 20 soal test & Ruang Bimbingan Konseling.</p>
+            <div class="flex gap-3 flex-wrap justify-center font-bold relative z-30">
+                <button onclick="openDbSetupModal()" class="text-theme-500 hover:text-theme-700 flex items-center gap-1.5 transition cursor-pointer relative z-30">
+                    <i class="fas fa-cloud-arrow-up"></i> Atur Cloud Database (Firebase)
+                </button>
+                <span class="text-theme-300">|</span>
+                <!-- Tombol Akses Admin Tradisional -->
+                <button onclick="openAdminGate()" class="text-theme-500 hover:text-theme-700 flex items-center gap-1.5 transition cursor-pointer relative z-30 font-semibold">
+                    <i class="fas fa-user-shield"></i> Akses Layanan Konseling (Admin)
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- LOGIKA JAVASCRIPT & DATABASE (FIRESTORE COMPAT - 100% BEBAS ERROR MODULE) -->
+    <script>
+        // Deklarasi Global
+        var appId = 'burnoutsense-app-v2';
+        var db = null;
+        var auth = null;
+        var isFirebaseActive = false;
+        var currentUser = null;
+
+const HARDCODED_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBJ9OMrBLXNfdnzwXD_KHjUnWmzKYCR37o",
+  authDomain: "burnoutsense-58989.firebaseapp.com",
+  databaseURL: "https://burnoutsense-58989-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "burnoutsense-58989",
+  storageBucket: "burnoutsense-58989.firebasestorage.app",
+  messagingSenderId: "549996887938",
+  appId: "1:549996887938:web:6b10f4d281e64fec80999b"
+};
+
+
+        var dbSubmissions = [];
+        var dbChats = [];
+        var localUsers = [
+            { email: "mahasiswa@kampus.id", password: "password123" }
+        ];
+
+        // Objek untuk mengelola referensi Unsubscribe pendengar real-time Firebase
+        var unsubscribeSubmissions = null;
+        var unsubscribeChats = null;
+
+        // Objek instance Chart.js Sisi Admin
+        var adminPieChartInstance = null;
+        var adminFactorChartInstance = null;
+
+        // Pencegah Pengiriman Ganda (Anti-Double Submission)
+        var isAssessmentSubmitting = false;
+
+        // Safe Storage Wrappers untuk mencegah crash di lingkungan sandboxed
+        function safeGetLocalStorage(key) {
+            try { return localStorage.getItem(key); } catch (e) { return null; }
+        }
+        function safeSetLocalStorage(key, value) {
+            try { localStorage.setItem(key, value); } catch (e) {}
+        }
+        function safeRemoveLocalStorage(key) {
+            try { localStorage.removeItem(key); } catch (e) {}
+        }
+
+        var storedLocalUsers = safeGetLocalStorage('burnoutsense_local_users');
+        if (storedLocalUsers) {
+            try { localUsers = JSON.parse(storedLocalUsers); } catch(e) {}
+        }
+
+        // Ambil ID Sesi unik yang persisten selama browser dibuka untuk privasi chat
+        function getActiveUserId() {
+            if (isFirebaseActive && auth && auth.currentUser && !auth.currentUser.isAnonymous) {
+                return auth.currentUser.uid;
+            }
+            var sessionUid = safeGetLocalStorage('burnoutsense_session_uid');
+            if (!sessionUid) {
+                sessionUid = 'TAMU-' + Math.random().toString(36).substring(2, 15);
+                safeSetLocalStorage('burnoutsense_session_uid', sessionUid);
+            }
+            return sessionUid;
+        }
+
+        // --- PENGELOLAAN SOAL ASESMEN 20 SOAL TEST (Bahasa Indonesia Baku & Sopan) ---
+        var questions = [
+            { id: 1, category: "Beban Akademik", text: "Saya merasa tertekan oleh batas waktu pengumpulan tugas kuliah yang sangat ketat." },
+            { id: 2, category: "Beban Akademik", text: "Saya merasa kesulitan mengatur waktu untuk menyelesaikan banyak tugas kuliah dalam waktu yang bersamaan." },
+            { id: 3, category: "Beban Akademik", text: "Jumlah tugas kuliah harian yang saya terima terasa melampaui batas kemampuan belajar saya." },
+            { id: 4, category: "Beban Akademik", text: "Kegiatan praktikum dan pengerjaan laporan mingguan sangat menguras energi serta pikiran saya." },
+            { id: 5, category: "Beban Akademik", text: "Standar kriteria penilaian perkuliahan yang tinggi membuat saya terus-menerus merasa cemas." },
+            { id: 6, category: "Beban Akademik", text: "Saya kesulitan untuk berkonsentrasi saat mendengarkan penjelasan materi di kelas akibat kejenuhan pikiran." },
+            { id: 7, category: "Beban Akademik", text: "Aktivitas perkuliahan harian terasa membosankan dan mengurangi semangat belajar saya secara perlahan." },
+            { id: 8, category: "Harapan Keluarga", text: "Saya merasa tuntutan prestasi dan nilai dari keluarga/orang tua terlalu berat." },
+            { id: 9, category: "Harapan Keluarga", text: "Saya cemas jika tidak dapat membanggakan orang tua dengan perolehan IPK saya." },
+            { id: 10, category: "Harapan Keluarga", text: "Orang tua atau keluarga kurang memahami beratnya tuntutan perkuliahan yang sedang saya hadapi." },
+            { id: 11, category: "Harapan Keluarga", text: "Saya merasa bersalah jika hasil ujian saya tidak sesuai harapan orang tua." },
+            { id: 12, category: "Harapan Keluarga", text: "Diskusi bersama orang tua mengenai masa depan atau pilihan karier sering memicu stres." },
+            { id: 13, category: "Harapan Keluarga", text: "Tekanan keluarga memaksa saya terus belajar tanpa mempedulikan kesehatan emosional saya." },
+            { id: 14, category: "Kualitas Istirahat", text: "Pikiran cemas mengenai tanggung jawab kuliah sering kali mengganggu kenyamanan tidur malam saya." },
+            { id: 15, category: "Kualitas Istirahat", text: "Waktu tidur malam saya sering kali kurang dari enam jam karena harus merampungkan pengerjaan tugas akademik." },
+            { id: 16, category: "Kualitas Istirahat", text: "Saya sering merasa kelelahan fisik dan lemas saat terbangun di pagi hari sebelum memulai kuliah." },
+            { id: 17, category: "Kualitas Istirahat", text: "Saya bergantung pada asupan kafein atau minuman energi secara berlebihan agar tidak mengantuk saat kuliah." },
+            { id: 18, category: "Kualitas Istirahat", text: "Saya sering mengalami pusing, sakit kepala tegang, atau mata lelah akibat pengerjaan tugas." },
+            { id: 19, category: "Kualitas Istirahat", text: "Hari libur tidak lagi terasa membantu memulihkan energi dan semangat belajar saya." },
+            { id: 20, category: "Kualitas Istirahat", text: "Saya merasa jenuh secara emosional, hampa, dan terkadang ingin berhenti kuliah sejenak." }
+        ];
+
+        // Deskripsi Rekomendasi
+        var recommendationDetails = {
+            "Beban Akademik": {
+                title: "Solusi Beban Akademik",
+                colorClass: "text-[#8D6E63] bg-theme-100 border-[#8D6E63]/20",
+                bullets: [
+                    "Kategorikan tugas berdasarkan prioritas (misal: penting dan mendesak).",
+                    "Bagi tugas kuliah yang besar menjadi langkah-langkah kecil agar tidak menakutkan saat dikerjakan.",
+                    "Gunakan teknik belajar 25 menit fokus penuh dan 5 menit istirahat santai."
+                ]
+            },
+            "Harapan Keluarga": {
+                title: "Komunikasi dengan Keluarga",
+                colorClass: "text-[#7D5A50] bg-theme-100 border-[#7D5A50]/20",
+                bullets: [
+                    "Diskusikan secara santai dan perlahan kepada orang tua mengenai batas kapasitas belajar Anda saat ini.",
+                    "Fokuskan diri pada proses pemahaman materi perkuliahan daripada sekadar mengejar kesempurnaan nilai.",
+                    "Ceritakan progres belajar Anda yang kecil secara bertahap agar mereka memahami perjuangan perkuliahan Anda."
+                ]
+            },
+            "Kualitas Istirahat": {
+                title: "Kesehatan Fisik & Kualitas Tidur",
+                colorClass: "text-[#5D4037] bg-theme-100 border-[#5D4037]/20",
+                bullets: [
+                    "Matikan seluruh gawai dan laptop 30 menit sebelum tidur untuk menenangkan sistem saraf.",
+                    "Konsumsi air putih yang cukup dan hindari konsumsi kafein berlebih di malam hari.",
+                    "Lakukan peregangan fisik ringan atau meditasi pernapasan sebelum tidur guna meredakan ketegangan otot."
+                ]
+            }
+        };
+
+        // State Berjalan Aplikasi
+        var currentQuestionIndex = 0;
+        var userAnswers = {};
+        var currentUserData = {
+            name: "Sesi Tamu",
+            semester: "",
+            faculty: "",
+            studyProgram: "",
+            age: "",
+            gender: ""
+        };
+
+        var userChartInstance = null;
+        var adminChartInstance = null;
+
+        function initFirebaseServices() {
+            let configObj = null;
+
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                try { configObj = JSON.parse(__firebase_config); } catch(e) {}
+            } 
+            if (!configObj) { configObj = HARDCODED_FIREBASE_CONFIG; }
+            if (!configObj) {
+                const storedConfig = safeGetLocalStorage('burnoutsense_custom_firebase');
+                if (storedConfig) {
+                    try { configObj = JSON.parse(storedConfig); } catch(e) { safeRemoveLocalStorage('burnoutsense_custom_firebase'); }
+                }
+            }
+
+            if (configObj && typeof firebase !== 'undefined') {
+                try {
+                    const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(configObj);
+                    auth = firebase.auth();
+                    db = firebase.firestore();
+                    isFirebaseActive = true;
+                    console.log("Firebase Compat berhasil diaktifkan.");
+                } catch (e) {
+                    console.error("Kesalahan inisialisasi Firebase: ", e);
+                }
+            }
+        }
+
+        async function authenticateAndSync() {
+            initFirebaseServices();
+            const statusDot = document.getElementById("db-status-dot");
+            const statusText = document.getElementById("db-status-text");
+            const statusBadge = document.getElementById("db-status-badge");
+
+            if (isFirebaseActive && auth && db) {
+                try {
+                    await auth.signInAnonymously();
+                    
+                    if (statusDot) statusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse";
+                    if (statusText) statusText.innerText = "Tersambung ke Cloud";
+                    if (statusBadge) statusBadge.className = "flex items-center gap-2 px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200 text-xs font-semibold shadow-sm";
+
+                    auth.onAuthStateChanged(function(user) {
+                        currentUser = user;
+                        if (user) {
+                            listenToCloudSubmissions();
+                            listenToCloudChats();
+                        }
+                    });
+                } catch (err) {
+                    console.error("Autentikasi Firebase Gagal: ", err);
+                    setupLocalFallbackUI(statusDot, statusText, statusBadge);
+                    setupLocalMockAndSimulate();
+                }
+            } else {
+                setupLocalFallbackUI(statusDot, statusText, statusBadge);
+                setupLocalMockAndSimulate();
+            }
+        }
+
+        function setupLocalFallbackUI(dot, text, badge) {
+            if (!dot || !text || !badge) return;
+            dot.className = "w-2.5 h-2.5 rounded-full bg-amber-500";
+            text.innerText = "Mode Lokal (Offline)";
+            badge.className = "flex items-center gap-2 px-3 py-1 bg-[#F4EAE1] text-amber-900 border border-amber-200 text-xs font-semibold shadow-sm";
+        }
+
+        function setupLocalMockAndSimulate() {
+            dbSubmissions = []; // Mulai kosong agar bersih tanpa data tiruan di awal
+            dbChats = [];
+            updateAdminDashboard();
+            updateChatLogUI();
+            updateAssessmentHistoryUI();
+        }
+
+        function listenToCloudSubmissions() {
+            if (!isFirebaseActive || !db || !currentUser) return;
+            
+            // Aturan Keamanan: Selalu batalkan kelolaan lama jika ada
+            if (unsubscribeSubmissions) {
+                unsubscribeSubmissions();
+            }
+
+            const submissionsRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('submissions');
+            unsubscribeSubmissions = submissionsRef.onSnapshot(function(snapshot) {
+                const cloudData = [];
+                snapshot.forEach(function(doc) {
+                    cloudData.push(Object.assign({ id: doc.id }, doc.data()));
+                });
+                
+                // HAPUS GANDA-GANDA: Lakukan filter unik berdasarkan ID data untuk mencegah data double rendering
+                var uniqueCloudData = [];
+                var seenIds = {};
+                cloudData.forEach(function(item) {
+                    if (item.id && !seenIds[item.id]) {
+                        seenIds[item.id] = true;
+                        uniqueCloudData.push(item);
+                    }
+                });
+                
+                uniqueCloudData.sort(function(a, b) { 
+                    return (b.timestamp || 0) - (a.timestamp || 0); 
+                });
+                
+                dbSubmissions = uniqueCloudData;
+                updateAdminDashboard();
+                updateAssessmentHistoryUI();
+            }, function(error) {
+                console.error("Gagal sinkronisasi data submissions: ", error);
+                setupLocalMockAndSimulate();
+            });
+        }
+
+        function listenToCloudChats() {
+            if (!isFirebaseActive || !db || !currentUser) return;
+
+            // Aturan Keamanan: Selalu batalkan kelolaan lama jika ada
+            if (unsubscribeChats) {
+                unsubscribeChats();
+            }
+
+            const chatsRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('chats');
+            unsubscribeChats = chatsRef.onSnapshot(function(snapshot) {
+                const cloudChats = [];
+                snapshot.forEach(function(doc) {
+                    cloudChats.push(Object.assign({ id: doc.id }, doc.data()));
+                });
+                cloudChats.sort(function(a, b) { return a.timestamp - b.timestamp; });
+                dbChats = cloudChats;
+                updateChatLogUI();
+                updateAdminChatSelector();
+            }, function(error) {
+                console.error("Gagal sinkronisasi obrolan konseling: ", error);
+            });
+        }
+
+        async function saveSubmissionToCloud(data) {
+            if (isFirebaseActive && db && currentUser) {
+                try {
+                    const submissionsRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('submissions');
+                    await submissionsRef.add(data);
+                } catch (e) {
+                    console.error("Gagal menyimpan asesmen ke cloud: ", e);
+                    // Tambah lokal jika gagal koneksi
+                    var isDup = dbSubmissions.some(function(x) { return x.timestamp === data.timestamp; });
+                    if (!isDup) {
+                        dbSubmissions.unshift(Object.assign({ id: 'SUB-LOCAL-' + Date.now() }, data));
+                        updateAdminDashboard();
+                        updateAssessmentHistoryUI();
+                    }
+                }
+            } else {
+                var isDup = dbSubmissions.some(function(x) { return x.timestamp === data.timestamp; });
+                if (!isDup) {
+                    dbSubmissions.unshift(Object.assign({ id: 'SUB-LOCAL-' + Date.now() }, data));
+                    updateAdminDashboard();
+                    updateAssessmentHistoryUI();
+                }
+            }
+        }
+
+        async function saveChatToCloud(chatObj) {
+            if (isFirebaseActive && db && currentUser) {
+                try {
+                    const chatsRef = db.collection('artifacts').doc(appId).collection('public').doc('data').collection('chats');
+                    await chatsRef.add(chatObj);
+                } catch (e) {
+                    console.error("Gagal mengirim chat ke cloud: ", e);
+                    dbChats.push(Object.assign({ id: 'CHAT-LOCAL-' + Date.now() }, chatObj));
+                    updateChatLogUI();
+                    updateAdminChatSelector();
+                }
+            } else {
+                dbChats.push(Object.assign({ id: 'CHAT-LOCAL-' + Date.now() }, chatObj));
+                updateChatLogUI();
+                updateAdminChatSelector();
+            }
+        }
+
+        function switchTab(tabId) {
+            const tabs = document.querySelectorAll(".tab-content");
+            tabs.forEach(function(tab) { tab.classList.add("hidden"); });
+
+            const activeTab = document.getElementById('tab-' + tabId);
+            if (activeTab) {
+                activeTab.classList.remove("hidden");
+            }
+
+            const buttons = [
+                { id: "tab-btn-education", key: "education" },
+                { id: "tab-btn-assessment-flow", key: "assessment-flow" },
+                { id: "tab-btn-zen-space", key: "zen-space" },
+                { id: "tab-btn-counseling-room", key: "counseling-room" }
+            ];
+
+            buttons.forEach(function(btn) {
+                const el = document.getElementById(btn.id);
+                if (el) {
+                    if (btn.key === tabId) {
+                        el.className = "flex-grow sm:flex-grow-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 bg-theme-500 text-white shadow-sm";
+                    } else {
+                        el.className = "flex-grow sm:flex-grow-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 text-theme-700 hover:bg-theme-200";
+                    }
+                }
+            });
+            
+            if (tabId === 'zen-space') {
+                updateAssessmentHistoryUI();
+            }
+            if (tabId === 'counseling-room') {
+                updateChatLogUI();
+            }
+        }
+
+        function resetAllDataAndSession() {
+            // Mengembalikan seluruh state kuesioner ke keadaan steril awal
+            userAnswers = {};
+            currentUserData = {
+                name: "Sesi Tamu",
+                semester: "",
+                faculty: "",
+                studyProgram: "",
+                age: "",
+                gender: ""
+            };
+            currentQuestionIndex = 0;
+            isAssessmentSubmitting = false;
+
+            document.getElementById("bio-name").value = "";
+            document.getElementById("bio-semester").value = "";
+            document.getElementById("bio-faculty").value = "";
+            document.getElementById("bio-study").value = "";
+            document.getElementById("bio-age").value = "";
+            document.getElementById("bio-gender").value = "";
+
+            document.getElementById("login-email").value = "";
+            document.getElementById("login-pass").value = "";
+            document.getElementById("reg-email").value = "";
+            document.getElementById("reg-pass").value = "";
+
+            document.getElementById("user-status-badge").classList.add("hidden");
+            document.getElementById("user-status-badge").classList.remove("flex");
+            document.getElementById("nav-user-name").innerText = "Sesi Tamu";
+            document.getElementById("hp-mini-nav").classList.add("hidden");
+            document.getElementById("hp-mini-nav").classList.remove("flex");
+            document.getElementById("nav-btn-results").classList.add("hidden");
+            
+            document.getElementById("mood-status-box").classList.add("hidden");
+
+            // PENTING: Bersihkan id sesi perangkat unik responden saat keluar sesi
+            safeRemoveLocalStorage('burnoutsense_session_uid');
+
+            const chatMessagesContainer = document.getElementById("chat-messages-container");
+            if (chatMessagesContainer) {
+                chatMessagesContainer.innerHTML = `
+                    <div class="bg-theme-200 border border-theme-300 p-3 rounded-lg text-xs text-theme-900 self-start max-w-[85%]">
+                        <span class="font-bold block text-theme-700 text-[10px] mb-0.5">Layanan Akademik</span>
+                        Halo, saya konselor MindBridge. Jika Anda merasa lelah, tertekan dengan beban tugas, atau cemas dengan ekspektasi perkuliahan, tuliskan keluh kesah Anda di sini secara bebas.
+                    </div>`;
+            }
+
+            if (isFirebaseActive && auth) {
+                auth.signOut().then(function() {
+                    auth.signInAnonymously();
+                }).catch(function(err) { console.error("Gagal melakukan sign out: ", err); });
+            }
+
+            switchTab("education");
+            nextScreen("landing");
+            showToast("Sesi pendaftaran responden berhasil direset dan dibersihkan!");
+        }
+
+        function togglePasswordVisibility(fieldId, iconId) {
+            const field = document.getElementById(fieldId);
+            const icon = document.getElementById(iconId);
+            if (field.type === "password") {
+                field.type = "text";
+                icon.className = "fas fa-eye-slash";
+            } else {
+                field.type = "password";
+                icon.className = "fas fa-eye";
+            }
+        }
+
+        function openResetPasswordModal() {
+            document.getElementById("reset-email-input").value = "";
+            document.getElementById("reset-new-pass").value = "";
+            const localFields = document.getElementById("local-reset-fields");
+            if (!isFirebaseActive || !auth) {
+                localFields.classList.remove("hidden");
+            } else {
+                localFields.classList.add("hidden");
+            }
+            document.getElementById("reset-pass-modal").classList.remove("hidden");
+        }
+
+        function closeResetPasswordModal() {
+            document.getElementById("reset-pass-modal").classList.add("hidden");
+        }
+
+        async function handlePasswordReset() {
+            const email = document.getElementById("reset-email-input").value.trim().toLowerCase();
+            if (!email) {
+                showToast("Mohon masukkan email terdaftar Anda!", "fa-circle-exclamation text-amber-500");
+                return;
+            }
+
+            if (isFirebaseActive && auth) {
+                try {
+                    showToast("Mengirim email pemulihan...", "fa-spinner fa-spin text-theme-500");
+                    await auth.sendPasswordResetEmail(email);
+                    showToast("Sukses! Silakan periksa inbox email Anda untuk mengatur ulang kata sandi.");
+                    closeResetPasswordModal();
+                } catch (error) {
+                    console.error("Firebase Password Reset Error: ", error);
+                    performLocalPasswordReset(email);
+                }
+            } else {
+                performLocalPasswordReset(email);
+            }
+        }
+
+        function performLocalPasswordReset(email) {
+            const newPass = document.getElementById("reset-new-pass").value;
+            if (!newPass) {
+                showToast("Mohon isi kata sandi baru untuk memulihkan akun lokal!", "fa-circle-exclamation text-amber-500");
+                return;
+            }
+            if (newPass.length < 6) {
+                showToast("Kata sandi baru minimal berisi 6 karakter!", "fa-circle-exclamation text-amber-500");
+                return;
+            }
+
+            const userIndex = localUsers.findIndex(function(u) { return u.email === email; });
+            if (userIndex === -1) {
+                showToast("Email tersebut tidak terdaftar secara lokal!", "fa-circle-exclamation text-red-500");
+                return;
+            }
+
+            localUsers[userIndex].password = newPass;
+            safeSetLocalStorage('burnoutsense_local_users', JSON.stringify(localUsers));
+            showToast("Sukses! Kata sandi akun lokal Anda telah diperbarui. Silakan login kembali.");
+            closeResetPasswordModal();
+        }
+
+        function confirmGoHome() {
+            resetAllDataAndSession();
+        }
+
+        // --- CORE NAVIGATIONS ---
+        function nextScreen(screenId) {
+            renderScreen(screenId);
+        }
+
+        function renderScreen(screenId) {
+            const screens = document.querySelectorAll(".screen");
+            screens.forEach(function(s) { s.classList.add("hidden"); });
+
+            const activeScreen = document.getElementById('screen-' + screenId);
+            if (activeScreen) {
+                activeScreen.classList.remove("hidden");
+            }
+        }
+
+        function bypassToBiodata() {
+            // Berpindah tab ke Asesmen terlebih dahulu lalu buka form Biodata
+            switchTab('assessment-flow');
+            nextScreen("biodata");
+
+            // Mengisi kolom biodata secara instan dengan data standar Sesi Tamu untuk mencegah validasi macet
+            currentUserData = {
+                name: "Sesi Tamu",
+                semester: "1",
+                faculty: "Umum",
+                studyProgram: "Umum",
+                age: "20",
+                gender: "Laki-laki"
+            };
+
+            document.getElementById("bio-name").value = "Sesi Tamu";
+            document.getElementById("bio-semester").value = "1";
+            document.getElementById("bio-faculty").value = "Umum";
+            document.getElementById("bio-study").value = "Umum";
+            document.getElementById("bio-age").value = "20";
+            document.getElementById("bio-gender").value = "Laki-laki";
+
+            document.getElementById("user-status-badge").classList.remove("hidden");
+            document.getElementById("user-status-badge").classList.add("flex");
+            document.getElementById("nav-user-name").innerText = "Sesi Tamu";
+            
+            document.getElementById("hp-mini-nav").classList.remove("hidden");
+            document.getElementById("hp-mini-nav").classList.add("flex");
+
+            // Berpindah langsung ke layar Persiapan Asesmen (Ready Screen)
+            setTimeout(function() {
+                nextScreen("ready");
+                showToast("Masuk Sesi Tamu berhasil!");
+            }, 100);
+        }
+
+        function submitBiodata() {
+            const nameInput = document.getElementById("bio-name").value.trim();
+            const semInput = document.getElementById("bio-semester").value;
+            const facInput = document.getElementById("bio-faculty").value.trim();
+            const studyInput = document.getElementById("bio-study").value.trim();
+            const ageInput = document.getElementById("bio-age").value.trim();
+            const genderInput = document.getElementById("bio-gender").value;
+
+            if (!nameInput || !semInput || !facInput || !studyInput || !ageInput || !genderInput) {
+                showToast("Mohon lengkapi seluruh formulir profil Anda!", "fa-circle-exclamation text-amber-600");
+                return;
+            }
+
+            currentUserData = {
+                name: nameInput,
+                semester: semInput,
+                faculty: facInput,
+                studyProgram: studyInput,
+                age: ageInput,
+                gender: genderInput
+            };
+
+            document.getElementById("user-status-badge").classList.remove("hidden");
+            document.getElementById("user-status-badge").classList.add("flex");
+            document.getElementById("nav-user-name").innerText = currentUserData.name;
+            document.getElementById("hp-mini-nav").classList.remove("hidden");
+            document.getElementById("hp-mini-nav").classList.add("flex");
+
+            nextScreen("ready");
+        }
+
+        async function handleLogin() {
+            const email = document.getElementById("login-email").value.trim().toLowerCase();
+            const pass = document.getElementById("login-pass").value;
+
+            if (!email || !pass) {
+                showToast("Email dan kata sandi tidak boleh kosong!", "fa-circle-exclamation text-red-500");
+                return;
+            }
+
+            const performLocalLogin = function() {
+                const matchedUser = localUsers.find(function(u) { return u.email === email; });
+                if (!matchedUser) {
+                    showToast("Akun belum terdaftar! Silakan registrasi dahulu.", "fa-circle-exclamation text-amber-500");
+                    return false;
+                }
+                if (matchedUser.password !== pass) {
+                    showToast("Gagal masuk! Kata sandi tidak sesuai dengan akun.", "fa-circle-exclamation text-red-500");
+                    return false;
+                }
+
+                showToast("Login Sesi lokal berhasil!");
+                document.getElementById("user-status-badge").classList.remove("hidden");
+                document.getElementById("user-status-badge").classList.add("flex");
+                document.getElementById("nav-user-name").innerText = email;
+                document.getElementById("hp-mini-nav").classList.remove("hidden");
+                document.getElementById("hp-mini-nav").classList.add("flex");
+                nextScreen("biodata");
+                return true;
+            };
+
+            if (isFirebaseActive && auth) {
+                try {
+                    showToast("Sedang memverifikasi...", "fa-spinner fa-spin text-theme-500");
+                    await auth.signInWithEmailAndPassword(email, pass);
+                    showToast("Verifikasi akun cloud sukses!");
+                    document.getElementById("user-status-badge").classList.remove("hidden");
+                    document.getElementById("user-status-badge").classList.add("flex");
+                    document.getElementById("nav-user-name").innerText = email;
+                    document.getElementById("hp-mini-nav").classList.remove("hidden");
+                    document.getElementById("hp-mini-nav").classList.add("flex");
+                    nextScreen("biodata");
+                } catch (error) {
+                    console.error("Firebase Login Error: ", error);
+                    showToast("Mengkoneksikan via Sesi Otentikasi Lokal...", "fa-info-circle text-amber-500");
+                    performLocalLogin();
+                }
+            } else {
+                performLocalLogin();
+            }
+        }
+
+        async function handleRegister() {
+            const email = document.getElementById("reg-email").value.trim().toLowerCase();
+            const pass = document.getElementById("reg-pass").value;
+
+            if (!email || !pass) {
+                showToast("Lengkapi form pendaftaran!", "fa-circle-exclamation text-red-500");
+                return;
+            }
+            if (pass.length < 6) {
+                showToast("Kata sandi minimal harus berisi 6 karakter!", "fa-circle-exclamation text-amber-500");
+                return;
+            }
+
+            const performLocalRegister = function() {
+                const exists = localUsers.some(function(u) { return u.email === email; });
+                if (exists) {
+                    showToast("Email tersebut sudah terdaftar secara lokal!", "fa-circle-exclamation text-red-500");
+                    return false;
+                }
+                localUsers.push({ email: email, password: pass });
+                safeSetLocalStorage('burnoutsense_local_users', JSON.stringify(localUsers));
+                showToast("Registrasi lokal sukses! Silakan masuk.");
+                document.getElementById("login-email").value = email;
+                document.getElementById("login-pass").value = "";
+                nextScreen("login");
+                return true;
+            };
+
+            if (isFirebaseActive && auth) {
+                try {
+                    showToast("Sedang memproses pendaftaran...", "fa-spinner fa-spin text-theme-500");
+                    await auth.createUserWithEmailAndPassword(email, pass);
+                    showToast("Akun cloud berhasil terdaftar! Silakan login.");
+                    document.getElementById("login-email").value = email;
+                    document.getElementById("login-pass").value = "";
+                    nextScreen("login");
+                } catch (error) {
+                    console.error("Firebase Register Error: ", error);
+                    showToast("Mendaftarkan akun via Sesi Registrasi Lokal...", "fa-info-circle text-amber-500");
+                    performLocalRegister();
+                }
+            } else {
+                performLocalRegister();
+            }
+        }
+
+        // --- ASESMEN SYSTEM ---
+        function startAssessment() {
+            currentQuestionIndex = 0;
+            userAnswers = {};
+            loadQuestion(0);
+            nextScreen("assessment");
+        }
+
+        function loadQuestion(index) {
+            const q = questions[index];
+            document.getElementById("assessment-category").innerText = q.category;
+            document.getElementById("assessment-progress").innerText = `Soal ${index + 1}/${questions.length}`;
+            document.getElementById("question-index-label").innerText = `Soal Test ${index + 1}`;
+            document.getElementById("question-text").innerText = q.text;
+
+            const percent = ((index + 1) / questions.length) * 100;
+            document.getElementById("assessment-progress-bar").style.width = percent + "%";
+
+            const radios = document.getElementsByName("likert");
+            radios.forEach(function(radio) {
+                radio.checked = false;
+                if (userAnswers[q.id] && radio.value == userAnswers[q.id]) {
+                    radio.checked = true;
+                }
+            });
+
+            if (index === 0) {
+                document.getElementById("btn-prev-question").classList.add("opacity-50", "pointer-events-none");
+            } else {
+                document.getElementById("btn-prev-question").classList.remove("opacity-50", "pointer-events-none");
+            }
+
+            if (index === questions.length - 1) {
+                document.getElementById("btn-next-question-element").innerHTML = `Kirim Evaluasi <i class="fas fa-check-double ml-1"></i>`;
+            } else {
+                document.getElementById("btn-next-question-element").innerHTML = `Berikutnya <i class="fas fa-chevron-right ml-1"></i>`;
+            }
+        }
+
+        function nextQuestion() {
+            const selectedRadio = document.querySelector('input[name="likert"]:checked');
+            if (!selectedRadio) {
+                showToast("Mohon pilih salah satu pilihan skala jawaban!", "fa-circle-exclamation text-amber-600");
+                return;
+            }
+
+            const currentQ = questions[currentQuestionIndex];
+            userAnswers[currentQ.id] = parseInt(selectedRadio.value);
+
+            if (currentQuestionIndex < questions.length - 1) {
+                currentQuestionIndex++;
+                loadQuestion(currentQuestionIndex);
+            } else {
+                nextScreen("complete");
+            }
+        }
+
+        function prevQuestion() {
+            if (currentQuestionIndex > 0) {
+                currentQuestionIndex--;
+                loadQuestion(currentQuestionIndex);
+            }
+        }
+
+        function resetAssessment() {
+            currentQuestionIndex = 0;
+            userAnswers = {};
+            isAssessmentSubmitting = false;
+            nextScreen("ready");
+            showToast("Kuesioner evaluasi berhasil diatur ulang!");
+        }
+
+        async function submitAssessment() {
+            // Proteksi double click yang menyebabkan hasil ganda
+            if (isAssessmentSubmitting) return;
+            isAssessmentSubmitting = true;
+
+            const submitBtn = document.getElementById("btn-submit-assessment-action");
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = `Mengirimkan data... <i class="fas fa-spinner fa-spin ml-2"></i>`;
+            }
+
+            let totalScore = 0;
+            const answersArray = [];
+            for (let i = 0; i < questions.length; i++) {
+                const score = userAnswers[questions[i].id] || 3;
+                totalScore += score;
+                answersArray.push(score);
+            }
+            const avgScore = parseFloat((totalScore / questions.length).toFixed(2));
+
+            let level = "RENDAH";
+            let levelDesc = "Tingkat ketegangan harian Anda dalam batas wajar. Tetap jaga keseimbangan waktu kuliah dan istirahat.";
+            if (avgScore >= 3.8) {
+                level = "SANGAT TINGGI";
+                levelDesc = "Anda menunjukkan indikasi keletihan mental yang tinggi. Sangat dianjurkan memanfaatkan ruang bimbingan atau beristirahat.";
+            } else if (avgScore >= 2.5) {
+                level = "SEDANG";
+                levelDesc = "Tingkat kejenuhan belajar Anda berada di ambang batas menengah. Penting melakukan evaluasi manajemen waktu.";
+            }
+
+            let workloadSum = 0;
+            for (let i = 1; i <= 7; i++) workloadSum += userAnswers[i];
+            const academicAvg = workloadSum / 7;
+
+            let familySum = 0;
+            for (let i = 8; i <= 13; i++) familySum += userAnswers[i];
+            const familyAvg = familySum / 6;
+
+            let sleepSum = 0;
+            for (let i = 14; i <= 20; i++) sleepSum += userAnswers[i];
+            const sleepAvg = sleepSum / 7;
+
+            const contributors = [];
+            if (academicAvg >= 3.2) contributors.push("Beban Akademik");
+            if (familyAvg >= 3.2) contributors.push("Harapan Keluarga");
+            if (sleepAvg >= 3.2) contributors.push("Kualitas Istirahat");
+
+            if (contributors.length === 0) {
+                const maxVal = Math.max(academicAvg, familyAvg, sleepAvg);
+                if (maxVal === academicAvg) contributors.push("Beban Akademik");
+                else if (maxVal === familyAvg) contributors.push("Harapan Keluarga");
+                else contributors.push("Kualitas Istirahat");
+            }
+
+            // Real-time Indonesian Timestamp Format
+            var realTimeDate = new Date().toLocaleString('id-ID', {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+            });
+
+            const submissionData = {
+                userId: getActiveUserId(), // PENTING: Mengunci data responden pada ID unik agar tidak bertumpuk/double
+                name: currentUserData.name,
+                semester: `Semester ${currentUserData.semester}`,
+                age: parseInt(currentUserData.age),
+                faculty: currentUserData.faculty,
+                studyProgram: currentUserData.studyProgram,
+                gender: currentUserData.gender,
+                answers: answersArray,
+                score: avgScore,
+                level: level,
+                contributors: contributors,
+                date: realTimeDate,
+                timestamp: Date.now()
+            };
+
+            await saveSubmissionToCloud(submissionData);
+            
+            // Mengembalikan status flag tombol kirim
+            isAssessmentSubmitting = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `Lihat Hasil Rekomendasi Personal <i class="fas fa-chart-pie ml-1.5"></i>`;
+            }
+
+            // Show Hasil Diagnosa Navigation Button
+            document.getElementById("nav-btn-results").classList.remove("hidden");
+
+            // KANVAS FIX: Alihkan layar hasil draf TERLEBIH DAHULU agar browser me-render lebar kanvas, lalu panggil Chart.js!
+            nextScreen("results");
+            setTimeout(function() {
+                renderUserResults(level, levelDesc, contributors);
+                renderUserChart(academicAvg, familyAvg, sleepAvg);
+            }, 150);
+        }
+
+        function renderUserResults(level, desc, contributors) {
+            const levelEl = document.getElementById("result-burnout-level");
+            const descEl = document.getElementById("result-burnout-desc");
+            const contributorsContainer = document.getElementById("contributors-container");
+            const recommendationsStack = document.getElementById("recommendations-stack");
+
+            levelEl.innerText = level;
+            if (level === "SANGAT TINGGI") {
+                levelEl.className = "text-2xl font-black mt-1 text-[#A94A42]";
+                levelEl.parentElement.className = "bg-gradient-to-br from-[#5D4037] to-[#3E2723] text-white p-4 rounded-2xl border border-red-950 my-3 text-center shadow-md";
+            } else if (level === "SEDANG") {
+                levelEl.className = "text-2xl font-black mt-1 text-amber-700";
+                levelEl.parentElement.className = "bg-gradient-to-br from-[#F4EAE1] to-[#EADBC8] text-[#3E2723] p-4 rounded-2xl border border-amber-300 my-3 text-center shadow-md";
+            } else {
+                levelEl.className = "text-2xl font-black mt-1 text-[#5D4037]";
+                levelEl.parentElement.className = "bg-[#FAF6F0] text-emerald-950 p-4 rounded-2xl border border-emerald-300 my-3 text-center shadow-md";
+            }
+
+            descEl.innerText = desc;
+
+            contributorsContainer.innerHTML = "";
+            contributors.forEach(function(contrib) {
+                let badgeStyle = "text-[#8D6E63] bg-[#FAF6F0] border-[#8D6E63]/25";
+                if (contrib === "Harapan Keluarga") badgeStyle = "text-amber-800 bg-[#FAF6F0] border-amber-200";
+                if (contrib === "Kualitas Istirahat") badgeStyle = "text-teal-800 bg-[#FAF6F0] border-teal-200";
+
+                const displayStr = contrib;
+                const div = document.createElement("div");
+                div.className = "flex items-center gap-1.5 text-[10px] px-2.5 py-1.5 rounded-lg border " + badgeStyle + " font-bold";
+                div.innerHTML = `<i class="fas fa-check-circle"></i> ` + displayStr;
+                contributorsContainer.appendChild(div);
+            });
+
+            recommendationsStack.innerHTML = "";
+            contributors.forEach(function(contrib, index) {
+                const info = recommendationDetails[contrib];
+                if (info) {
+                    const card = document.createElement("div");
+                    card.className = "p-3 rounded-xl border " + info.colorClass + " shadow-sm";
+
+                    let bulletsHtml = "";
+                    info.bullets.forEach(function(b) {
+                        bulletsHtml += `<li class="flex items-start gap-1 text-[#3E2723]">
+                            <span class="text-xs text-theme-500 mt-0.5">&bull;</span>
+                            <span>` + b + `</span>
+                        </li>`;
+                    });
+
+                    card.innerHTML = `
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-[8px] uppercase font-bold text-theme-600">Langkah ` + (index + 1) + `</span>
+                            <span class="text-[10px] font-black text-theme-900">` + info.title + `</span>
+                        </div>
+                        <ul class="space-y-1 text-[10px] leading-relaxed">
+                            ` + bulletsHtml + `
+                        </ul>
+                    `;
+                    recommendationsStack.appendChild(card);
+                }
+            });
+        }
+
+        function renderUserChart(academic, family, sleep) {
+            const ctx = document.getElementById('userResultChart').getContext('2d');
+            if (userChartInstance) {
+                userChartInstance.destroy();
+            }
+
+            userChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Akademik', 'Keluarga', 'Tidur & Lelah'],
+                    datasets: [{
+                        data: [parseFloat(academic.toFixed(2)), parseFloat(family.toFixed(2)), parseFloat(sleep.toFixed(2))],
+                        backgroundColor: ['rgba(141, 110, 99, 0.75)', 'rgba(125, 90, 80, 0.75)', 'rgba(93, 64, 55, 0.75)'],
+                        borderColor: ['#8D6E63', '#7D5A50', '#5D4037'],
+                        borderWidth: 1.5,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 5,
+                            ticks: { stepSize: 1, color: '#3E2723', font: { weight: 'bold', size: 9 } },
+                            grid: { color: '#EADBC8' }
+                        },
+                        x: {
+                            ticks: { color: '#3E2723', font: { weight: 'bold', size: 9 } },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function switchHPScreen(screenId) {
+            // Memastikan tab asesmen aktif ketika ingin melihat hasil diagnosa
+            if (screenId === 'results') {
+                switchTab('assessment-flow');
+                nextScreen('results');
+            } else {
+                nextScreen(screenId);
+            }
+        }
+
+        // --- REAL-TIME CHAT INTERACTION ---
+        function handleChatKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendChatMessage();
+            }
+        }
+
+        async function sendChatMessage() {
+            const inputField = document.getElementById("chat-input-field");
+            const messageText = inputField.value.trim();
+            if (!messageText) return;
+
+            const chatObj = {
+                senderId: getActiveUserId(), // PENTING: Pengenal Sesi Perangkat Unik Agar Selaras Dengan Privasi 1-on-1
+                senderName: currentUserData.name || 'Responden Anonim',
+                role: 'user',
+                message: messageText,
+                timestamp: Date.now()
+            };
+
+            await saveChatToCloud(chatObj);
+            inputField.value = "";
+            showToast("Pesan dikirim!");
+        }
+
+        function updateChatLogUI() {
+            const container = document.getElementById("chat-messages-container");
+            if (!container) return;
+            container.innerHTML = "";
+
+            const defaultSys = document.createElement("div");
+            defaultSys.className = "bg-theme-200 border border-theme-300 p-3 rounded-lg text-xs text-theme-850 self-start max-w-[85%]";
+            defaultSys.innerHTML = `<span class="font-bold block text-theme-700 text-[10px] mb-0.5">Sistem BurnoutSense</span>Halo! Saya adalah konselor akademik Anda. Jika Anda merasa lelah, stres, atau memiliki kekhawatiran terkait beban kuliah, silakan tulis pesan di sini. Mari kita diskusikan bersama.`;
+            container.appendChild(defaultSys);
+
+            const activeUserId = getActiveUserId();
+            
+            // FILTER PRIVASI KETAT: Peserta hanya dapat membaca chat milik mereka sendiri
+            const userChats = dbChats.filter(function(c) { 
+                return c.senderId === activeUserId || (c.role === 'admin' && c.targetUserId === activeUserId); 
+            });
+
+            userChats.forEach(function(chat) {
+                const msgDiv = document.createElement("div");
+                if (chat.role === 'admin') {
+                    msgDiv.className = "bg-theme-200 border border-theme-300 p-2 rounded-lg text-[10px] text-theme-900 self-start max-w-[85%] shadow-sm";
+                    msgDiv.innerHTML = `<span class="font-extrabold block text-theme-700 text-[8px] mb-0.5"><i class="fas fa-user-doctor text-theme-500 mr-1"></i>Konselor</span> ` + chat.message;
+                } else {
+                    msgDiv.className = "bg-[#8D6E63] text-white p-2 rounded-lg text-[10px] self-end max-w-[85%] shadow-sm";
+                    msgDiv.innerHTML = chat.message;
+                }
+                container.appendChild(msgDiv);
+            });
+
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // --- SISI ADMIN: CONTROLLERS ---
+        function updateAdminChatSelector() {
+            const selector = document.getElementById("admin-chat-selector");
+            if (!selector) return;
+            const prevValue = selector.value;
+            const userIds = [];
+            const processedIds = {};
+            
+            dbChats.forEach(function(c) {
+                if (c.role === 'user' && !processedIds[c.senderId]) {
+                    processedIds[c.senderId] = true;
+                    userIds.push({id: c.senderId, name: c.senderName});
+                }
+            });
+
+            selector.innerHTML = `<option value="all">Semua Percakapan (Gabungan)</option>`;
+            userIds.forEach(function(u) {
+                selector.innerHTML += `<option value="` + u.id + `">` + u.name + `</option>`;
+            });
+
+            selector.value = prevValue;
+            updateAdminChatLogUI();
+        }
+
+        // --- SISI DETAIL ADMIN CHAT ---
+        function onAdminSelectedChatChange() {
+            updateAdminChatLogUI();
+        }
+
+        function handleAdminChatKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendAdminChatMessage();
+            }
+        }
+
+        async function sendAdminChatMessage() {
+            const inputField = document.getElementById("admin-chat-input");
+            const text = inputField.value.trim();
+            if (!text) return;
+
+            const selector = document.getElementById("admin-chat-selector");
+            const targetId = selector.value;
+
+            if (targetId === 'all') {
+                showToast("Silakan pilih salah satu responden terlebih dahulu!", "fa-circle-exclamation text-amber-600");
+                return;
+            }
+
+            const chatObj = {
+                senderId: 'ADMIN-CONSOLE',
+                senderName: 'Konselor Akademik',
+                role: 'admin',
+                message: text,
+                targetUserId: targetId,
+                timestamp: Date.now()
+            };
+
+            await saveChatToCloud(chatObj);
+            inputField.value = "";
+            showToast("Respons Konseling Terkirim!");
+        }
+
+        function updateAdminChatLogUI() {
+            const logBox = document.getElementById("admin-chat-messages-log");
+            if (!logBox) return;
+            logBox.innerHTML = "";
+
+            const selectedId = document.getElementById("admin-chat-selector").value;
+            const chatSource = selectedId === 'all' 
+                ? dbChats 
+                : dbChats.filter(function(c) { return c.senderId === selectedId || c.targetUserId === selectedId; });
+
+            if (chatSource.length === 0) {
+                logBox.innerHTML = `<div class="text-center text-[10px] text-theme-500 py-10">Belum ada aktivitas obrolan pada sesi ini.</div>`;
+                return;
+            }
+
+            chatSource.forEach(function(chat) {
+                const msgDiv = document.createElement("div");
+                if (chat.role === 'admin') {
+                    msgDiv.className = "bg-theme-200 border border-theme-300 p-2 rounded-lg text-[10px] text-theme-900 self-end max-w-[85%] shadow-sm";
+                    msgDiv.innerHTML = `<span class="font-bold block text-theme-700 text-[8px] mb-0.5">Konselor (Anda)</span> ` + chat.message;
+                } else {
+                    msgDiv.className = "bg-[#FAF6F0] border border-theme-200 p-2 rounded-lg text-[10px] text-[#3E2723] self-start max-w-[85%] shadow-sm";
+                    msgDiv.innerHTML = `<span class="font-bold block text-[#8D6E63] text-[8px] mb-0.5">` + chat.senderName + `</span> ` + chat.message;
+                }
+                logBox.appendChild(msgDiv);
+            });
+
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function filterAdminSubmissions() {
+            const queryInput = document.getElementById("admin-search-input");
+            const filterInput = document.getElementById("admin-filter-level");
+            if (!queryInput || !filterInput) return;
+
+            const query = queryInput.value.toLowerCase();
+            const filterLevel = filterInput.value;
+            
+            const filtered = dbSubmissions.filter(function(sub) {
+                const nameStr = sub.name ? sub.name.toLowerCase() : "";
+                const matchQuery = nameStr.includes(query);
+                const matchLevel = (filterLevel === "ALL") || (sub.level === filterLevel);
+                return matchQuery && matchLevel;
+            });
+            
+            renderAdminTable(filtered);
+        }
+
+        function renderAdminTable(dataList) {
+            const tableBody = document.getElementById("admin-table-body");
+            if (!tableBody) return;
+
+            if (dataList.length === 0) {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="text-center py-6 text-theme-500 font-medium">Tidak ada hasil responden yang cocok.</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tableBody.innerHTML = "";
+            dataList.forEach(function(sub) {
+                const tr = document.createElement("tr");
+                tr.className = "hover:bg-theme-50 border-b border-theme-200 transition duration-150";
+
+                let levelBadge = "bg-theme-200 text-emerald-800 border border-emerald-300";
+                if (sub.level === "SANGAT TINGGI") levelBadge = "bg-red-150 text-red-800 border border-red-300";
+                if (sub.level === "SEDANG") levelBadge = "bg-[#FFE082] text-amber-800 border border-amber-300";
+
+                tr.innerHTML = `
+                    <td class="px-4 py-3 font-bold text-theme-900">` + (sub.name || "Responden") + `</td>
+                    <td class="px-4 py-3 text-theme-700">
+                        <span class="block font-semibold">` + (sub.semester || "-") + ` (` + (sub.age || "-") + ` th)</span>
+                        <span class="block text-[10px] text-theme-500">` + (sub.studyProgram || "-") + `</span>
+                    </td>
+                    <td class="px-4 py-3">
+                        <span class="px-2.5 py-0.5 rounded-full text-[9px] font-black tracking-wide ` + levelBadge + `">` + (sub.level || "-") + `</span>
+                    </td>
+                    <td class="px-4 py-3 font-extrabold text-theme-900">` + (sub.score ? sub.score.toFixed(2) : "0.00") + ` / 5.0</td>
+                    <td class="px-4 py-3 text-center">
+                        <button onclick="openAdminModal('` + sub.id + `')" class="px-3 py-1.5 bg-[#8D6E63] hover:bg-[#7D5A50] text-white rounded-lg font-bold text-[10px] transition shadow-sm">
+                            <i class="fas fa-eye mr-1"></i> Rincian
+                        </button>
+                    </td>
+                `;
+                tableBody.appendChild(tr);
+            });
+        }
+
+        function exportToCSV() {
+            if (dbSubmissions.length === 0) {
+                showToast("Tidak ada data responden untuk diekspor!", "fa-circle-exclamation text-amber-500");
+                return;
+            }
+
+            var csvRows = [];
+            csvRows.push("No;Nama Responden;Semester;Usia;Fakultas;Program Studi;Jenis Kelamin;Skor Rerata;Tingkat Kejenuhan;Waktu Pengisian");
+
+            dbSubmissions.forEach(function(sub, idx) {
+                var cleanName = (sub.name || "Responden").replace(/;/g, " ");
+                var cleanSemester = (sub.semester || "-").replace(/;/g, " ");
+                var cleanFaculty = (sub.faculty || "-").replace(/;/g, " ");
+                var cleanProdi = (sub.studyProgram || "-").replace(/;/g, " ");
+                var cleanGender = (sub.gender || "-").replace(/;/g, " ");
+                var cleanLevel = (sub.level || "-").replace(/;/g, " ");
+                var cleanDate = (sub.date || "-").replace(/;/g, " ");
+
+                var row = [
+                    (idx + 1),
+                    cleanName,
+                    cleanSemester,
+                    sub.age || "-",
+                    cleanFaculty,
+                    cleanProdi,
+                    cleanGender,
+                    (sub.score ? sub.score.toFixed(2) : "0.00"),
+                    cleanLevel,
+                    cleanDate
+                ].join(";");
+                csvRows.push(row);
+            });
+
+            var csvString = "\uFEFF" + csvRows.join("\r\n"); // Menyertakan BOM (Byte Order Mark) agar terbaca rapi di Excel regional Indonesia
+            var blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+            var link = document.createElement("a");
+            if (link.download !== undefined) {
+                var url = URL.createObjectURL(blob);
+                link.setAttribute("href", url);
+                link.setAttribute("download", "Laporan_Diagnosa_Kejenuhan_MindBridge.csv");
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast("Laporan CSV sukses diunduh!");
+            }
+        }
+
+        // --- SISTEM PEMBENTUKAN GRAFIK ANALITIK KUMULATIF SISI ADMIN ---
+        function renderAdminCumulativeCharts() {
+            // Saring dan hitung statistik responden real-time
+            var sangatTinggiCount = 0;
+            var sedangCount = 0;
+            var rendahCount = 0;
+
+            var workloadCount = 0;
+            var familyCount = 0;
+            var sleepCount = 0;
+
+            dbSubmissions.forEach(function(sub) {
+                if (sub.level === "SANGAT TINGGI") sangatTinggiCount++;
+                else if (sub.level === "SEDANG") sedangCount++;
+                else rendahCount++;
+
+                if (sub.contributors) {
+                    sub.contributors.forEach(function(c) {
+                        if (c === "Academic Workload" || c === "Beban Akademik") workloadCount++;
+                        else if (c === "Family Expectations" || c === "Harapan Keluarga") familyCount++;
+                        else if (c === "Sleep & Fatigue Issues" || c === "Kualitas Istirahat") sleepCount++;
+                    });
+                }
+            });
+
+            // 1. Render Pie/Doughnut Chart (Tingkat Kejenuhan)
+            var ctxPie = document.getElementById("adminPieChartCanvas");
+            if (ctxPie) {
+                if (adminPieChartInstance) {
+                    adminPieChartInstance.destroy();
+                }
+                adminPieChartInstance = new Chart(ctxPie.getContext("2d"), {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Sangat Tinggi', 'Sedang', 'Rendah'],
+                        datasets: [{
+                            data: [sangatTinggiCount, sedangCount, rendahCount],
+                            backgroundColor: ['#A94A42', '#FFE082', '#C8E6C9'],
+                            borderColor: '#FDFBF7',
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'right',
+                                labels: { color: '#3E2723', font: { size: 10, weight: 'bold' } }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // 2. Render Bar Chart (Faktor Kontributor Utama)
+            var ctxFactor = document.getElementById("adminFactorChartCanvas");
+            if (ctxFactor) {
+                if (adminFactorChartInstance) {
+                    adminFactorChartInstance.destroy();
+                }
+                adminFactorChartInstance = new Chart(ctxFactor.getContext("2d"), {
+                    type: 'bar',
+                    data: {
+                        labels: ['Beban Akademik', 'Harapan Keluarga', 'Kualitas Istirahat'],
+                        datasets: [{
+                            data: [workloadCount, familyCount, sleepCount],
+                            backgroundColor: ['#8D6E63', '#7D5A50', '#5D4037'],
+                            borderColor: '#DAC0A3',
+                            borderWidth: 1.5,
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: { stepSize: 1, color: '#3E2723', font: { weight: 'bold', size: 9 } },
+                                grid: { color: '#EADBC8' }
+                            },
+                            x: {
+                                ticks: { color: '#3E2723', font: { weight: 'bold', size: 9 } },
+                                grid: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function updateAdminDashboard() {
+            const totalUsersEl = document.getElementById("admin-total-users");
+            const avgScoreEl = document.getElementById("admin-avg-score");
+            const criticalEl = document.getElementById("admin-critical-count");
+            const actionEl = document.getElementById("admin-action-needed");
+
+            if (!totalUsersEl) return;
+
+            const total = dbSubmissions.length;
+            totalUsersEl.innerText = total;
+
+            if (total === 0) {
+                avgScoreEl.innerText = "0.00";
+                criticalEl.innerText = "0";
+                actionEl.innerText = "0";
+                renderAdminTable([]);
+                return;
+            }
+
+            let sumScores = 0;
+            let criticalCount = 0;
+            let actionCount = 0;
+
+            dbSubmissions.forEach(function(sub) {
+                sumScores += sub.score;
+                if (sub.level === "SANGAT TINGGI") criticalCount++;
+                if (sub.level === "SEDANG") actionCount++;
+            });
+
+            avgScoreEl.innerText = (sumScores / total).toFixed(2);
+            criticalEl.innerText = criticalCount;
+            actionEl.innerText = actionCount;
+
+            filterAdminSubmissions();
+            renderAdminCumulativeCharts(); // PENTING: Selalu re-render grafik kumulatif analitik admin saat ada data baru
+        }
+
+        function openAdminModal(id) {
+            const sub = dbSubmissions.find(function(s) { return s.id === id; });
+            if (!sub) return;
+
+            document.getElementById("m-name").innerText = sub.name || "Responden";
+            document.getElementById("m-sem-age").innerText = (sub.semester || "-") + " / " + (sub.age || "-") + " Tahun";
+            document.getElementById("m-fac-stud").innerText = (sub.faculty || "-") + " / " + (sub.studyProgram || "-");
+            document.getElementById("m-gender").innerText = sub.gender || "-";
+            
+            const mLevel = document.getElementById("m-level");
+            mLevel.innerText = sub.level || "-";
+            if (sub.level === "SANGAT TINGGI") {
+                mLevel.className = "font-extrabold px-2 py-0.5 rounded text-[10px] bg-red-150 text-red-800 border border-red-300";
+            } else if (sub.level === "SEDANG") {
+                mLevel.className = "font-extrabold px-2 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800 border border-amber-300";
+            } else {
+                mLevel.className = "font-extrabold px-2 py-0.5 rounded text-[10px] bg-[#E8F5E9] text-emerald-800 border border-emerald-300";
+            }
+
+            document.getElementById("m-score").innerText = (sub.score ? sub.score.toFixed(2) : "0.00") + " dari 5.0";
+            document.getElementById("m-date").innerText = sub.date || "-";
+
+            const container = document.getElementById("modal-answers-container");
+            container.innerHTML = "";
+
+            questions.forEach(function(q, idx) {
+                const uScore = sub.answers[idx] || 3;
+                let scoreClass = "bg-theme-100 text-theme-700";
+                
+                if (uScore >= 4) scoreClass = "bg-red-100 text-red-800 font-bold border-red-200";
+                else if (uScore === 3) scoreClass = "bg-amber-100 text-amber-800 border-amber-250";
+                else scoreClass = "bg-[#E8F5E9] text-emerald-850 border border-emerald-200";
+
+                const labels = ["Sangat Tidak Setuju", "Tidak Setuju", "Netral", "Setuju", "Sangat Setuju"];
+
+                const div = document.createElement("div");
+                div.className = "flex justify-between items-start gap-4 p-2.5 bg-[#FAF6F0] rounded-xl border border-theme-200 text-xs shadow-sm";
+                div.innerHTML = `
+                    <div class="max-w-[75%]">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-[8px] uppercase font-bold text-theme-500">Soal Test ` + (idx + 1) + `</span>
+                            <span class="text-[8px] px-2 py-0.5 bg-theme-100 text-theme-700 rounded font-semibold">` + q.category + `</span>
+                        </div>
+                        <p class="text-theme-900 font-semibold">` + q.text + `</p>
+                    </div>
+                    <div class="text-right whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded text-[9px] block_ ` + scoreClass + ` border">` + uScore + ` - ` + labels[uScore - 1] + `</span>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            document.getElementById("admin-modal").classList.remove("hidden");
+            renderAdminRadarChart(sub.answers);
+        }
+
+        function renderAdminRadarChart(answers) {
+            const ctx = document.getElementById('adminDetailChart').getContext('2d');
+            if (adminChartInstance) {
+                adminChartInstance.destroy();
+            }
+
+            const labelsArray = Array.from({length: 20}, function(_, i) { return "Q" + (i + 1); });
+
+            adminChartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: labelsArray,
+                    datasets: [{
+                        label: 'Skala Jawaban Responden (1 - 5)',
+                        data: answers,
+                        fill: true,
+                        backgroundColor: 'rgba(141, 110, 99, 0.15)',
+                        borderColor: '#8D6E63',
+                        pointBackgroundColor: '#3E2723',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: '#8D6E63',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        r: {
+                            angleLines: { color: '#EADBC8' },
+                            grid: { color: '#EADBC8' },
+                            pointLabels: { color: '#3E2723', font: { weight: 'bold', size: 9 } },
+                            suggestedMin: 1,
+                            suggestedMax: 5,
+                            ticks: { stepSize: 1, color: '#3E2723', backdropColor: 'transparent' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function closeAdminModal() {
+            document.getElementById("admin-modal").classList.add("hidden");
+        }
+
+        function populateMockData() {
+            const firstNames = ["Arif", "Siti", "Hendra", "Farah", "Guntur", "Aisyah", "Kevin", "Rania"];
+            const lastNames = ["Hidayat", "Rahmawati", "Kurniawan", "Sari", "Pratama", "Ningsih", "Wijaya", "Putri"];
+            const faculties = ["Ilmu Komputer", "Fakultas Teknik", "Kedokteran", "Psikologi", "Fakultas Hukum"];
+            const prodis = ["Sistem Informasi", "Teknik Elektro", "Pendidikan Dokter", "Ilmu Psikologi", "Ilmu Hukum"];
+
+            const randomName = firstNames[Math.floor(Math.random() * firstNames.length)] + " " + lastNames[Math.floor(Math.random() * lastNames.length)];
+            const randomFaculty = faculties[Math.floor(Math.random() * faculties.length)];
+            const randomProdi = prodis[Math.floor(Math.random() * prodis.length)];
+            const randomAge = Math.floor(Math.random() * 6) + 18;
+            const randomSemester = `Semester ${Math.floor(Math.random() * 8) + 1}`;
+            const randomGender = Math.random() > 0.5 ? "Laki-laki" : "Perempuan";
+
+            const randomAnswers = [];
+            let total = 0;
+            for (let i = 0; i < 20; i++) {
+                const score = Math.floor(Math.random() * 5) + 1;
+                randomAnswers.push(score);
+                total += score;
+            }
+            const avgScore = parseFloat((total / 20).toFixed(2));
+
+            let level = "RENDAH";
+            if (avgScore >= 3.8) level = "SANGAT TINGGI";
+            else if (avgScore >= 2.5) level = "SEDANG";
+
+            var realTimeDate = new Date().toLocaleString('id-ID', {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+            });
+
+            const mock = {
+                name: randomName,
+                semester: randomSemester,
+                age: randomAge,
+                faculty: randomFaculty,
+                studyProgram: randomProdi,
+                gender: randomGender,
+                answers: randomAnswers,
+                score: avgScore,
+                level: level,
+                contributors: ["Beban Akademik"],
+                date: realTimeDate,
+                timestamp: Date.now()
+            };
+
+            saveSubmissionToCloud(mock);
+            showToast(`Simulasi data mahasiswa "${randomName}" dipasang!`);
+        }
+
+        function openAdminGate() {
+            document.getElementById("admin-passcode").value = "";
+            document.getElementById("admin-gate-modal").classList.remove("hidden");
+            document.getElementById("admin-passcode").focus();
+        }
+
+        function closeAdminGate() {
+            document.getElementById("admin-gate-modal").classList.add("hidden");
+        }
+
+        function verifyAdminPasscode() {
+            const input = document.getElementById("admin-passcode").value;
+            if (input === "admin123") {
+                closeAdminGate();
+                showToast("Otoritas Admin Terverifikasi!");
+                switchRole('admin');
+            } else {
+                showToast("Sandi Otoritas Salah!", "fa-circle-exclamation text-red-500");
+                document.getElementById("admin-passcode").value = "";
+                document.getElementById("admin-passcode").focus();
+            }
+        }
+
+        function switchRole(role) {
+            const userContainer = document.getElementById("container-user");
+            const adminContainer = document.getElementById("container-admin");
+
+            if (role === 'user') {
+                userContainer.classList.remove("hidden");
+                userContainer.classList.add("flex");
+                adminContainer.classList.remove("flex");
+                adminContainer.classList.add("hidden");
+            } else {
+                userContainer.classList.remove("flex");
+                userContainer.classList.add("hidden");
+                adminContainer.classList.remove("hidden");
+                adminContainer.classList.add("flex");
+                
+                // PENTING: Muat ulang dashboard & chart admin setelah transisi container selesai dirender agar kanvas terbaca dengan lebar penuh!
+                setTimeout(function() {
+                    updateAdminDashboard();
+                    updateAdminChatSelector();
+                }, 100);
+            }
+        }
+
+        function showToast(message, icon = "fa-circle-check") {
+            const toast = document.getElementById("custom-toast");
+            const text = document.getElementById("toast-message");
+            const i = document.getElementById("toast-icon");
+
+            text.innerText = message;
+            i.className = `fas ${icon}`;
+
+            toast.classList.remove("translate-y-20", "opacity-0");
+            toast.classList.add("translate-y-0", "opacity-100");
+
+            setTimeout(function() {
+                toast.classList.remove("translate-y-0", "opacity-100");
+                toast.classList.add("translate-y-20", "opacity-0");
+            }, 3000);
+        }
+
+        // --- BINDING FUNGSI GLOBAL ---
+        window.switchTab = switchTab;
+        window.nextScreen = nextScreen;
+        window.submitBiodata = submitBiodata;
+        window.handleLogin = handleLogin;
+        window.handleRegister = handleRegister;
+        window.startAssessment = startAssessment;
+        window.prevQuestion = prevQuestion;
+        window.nextQuestion = nextQuestion;
+        window.submitAssessment = submitAssessment;
+        window.resetAssessment = resetAssessment;
+        function openDbSetupModal() {
+    console.log("DB Setup Modal disabled");
+}
+
+function openDbSetupModal() {
+    console.log("DB Setup Modal disabled");
+}
+
+function closeDbSetupModal() {
+    console.log("DB Setup Modal disabled");
+}
+
+function saveDbConfig() {
+    console.log("DB Config Save disabled");
+}
+        window.switchHPScreen = switchHPScreen;
+        window.sendChatMessage = sendChatMessage;
+        window.handleChatKeyPress = handleChatKeyPress;
+        window.onAdminSelectedChatChange = onAdminSelectedChatChange;
+        window.handleAdminChatKeyPress = handleAdminChatKeyPress;
+        window.sendAdminChatMessage = sendAdminChatMessage;
+        window.openAdminModal = openAdminModal;
+        window.closeAdminModal = closeAdminModal;
+        window.openAdminGate = openAdminGate;
+        window.closeAdminGate = closeAdminGate;
+        window.verifyAdminPasscode = verifyAdminPasscode;
+        window.switchRole = switchRole;
+        window.populateMockData = populateMockData;
+        window.openDbSetupModal = openDbSetupModal;
+        window.closeDbSetupModal = closeDbSetupModal;
+        window.saveDbConfig = saveDbConfig;
+        window.togglePasswordVisibility = togglePasswordVisibility;
+        window.openResetPasswordModal = openResetPasswordModal;
+        window.closeResetPasswordModal = closeResetPasswordModal;
+        window.handlePasswordReset = handlePasswordReset;
+        window.confirmGoHome = confirmGoHome;
+        window.resetAllDataAndSession = resetAllDataAndSession;
+        window.toggleBreathingGuide = toggleBreathingGuide;
+        window.logDailyMood = logDailyMood;
+        window.filterAdminSubmissions = filterAdminSubmissions;
+        window.exportToCSV = exportToCSV;
+        window.bypassToBiodata = bypassToBiodata;
+
+        // --- LATIHAN PERNAPASAN RELAKSASI METRONOMIS (4-7-8 METHOD) ---
+        var breathingInterval = null;
+        var isBreathingActive = false;
+        var breathingStep = 0; 
+        var breathingTimerValue = 4;
+
+        function toggleBreathingGuide() {
+            const btn = document.getElementById("breathing-guide-btn");
+            const circleOuter = document.getElementById("breathing-circle-outer");
+            const stateText = document.getElementById("breathing-state-text");
+            const timerText = document.getElementById("breathing-timer");
+
+            if (!btn || !circleOuter || !stateText || !timerText) return;
+
+            if (isBreathingActive) {
+                clearInterval(breathingInterval);
+                isBreathingActive = false;
+                btn.innerText = "Mulai Latihan";
+                btn.className = "px-5 py-2 bg-theme-500 hover:bg-theme-600 text-white rounded-xl text-xs font-bold transition shadow-md";
+                stateText.innerText = "Latihan Pernapasan Terhenti.";
+                timerText.innerText = "4s";
+                circleOuter.style.animation = "none";
+                circleOuter.style.transform = "scale(1)";
+                return;
+            }
+
+            isBreathingActive = true;
+            btn.innerText = "Berhenti";
+            btn.className = "px-5 py-2 bg-red-650 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition shadow-md";
+            
+            breathingStep = 0;
+            breathingTimerValue = 4;
+            stateText.innerText = "Tarik Napas... (Hembuskan perlahan)";
+            timerText.innerText = "4s";
+            circleOuter.style.animation = "breathe-inhale 4s infinite linear";
+
+            breathingInterval = setInterval(function() {
+                breathingTimerValue--;
+                timerText.innerText = breathingTimerValue + "s";
+
+                if (breathingTimerValue <= 0) {
+                    if (breathingStep === 0) {
+                        breathingStep = 1;
+                        breathingTimerValue = 7;
+                        stateText.innerText = "Tahan Napas Anda...";
+                        circleOuter.style.animation = "breathe-hold 7s infinite linear";
+                    } else if (breathingStep === 1) {
+                        breathingStep = 2;
+                        breathingTimerValue = 8;
+                        stateText.innerText = "Hembuskan Napas Perlahan...";
+                        circleOuter.style.animation = "breathe-exhale 8s infinite linear";
+                    } else {
+                        breathingStep = 0;
+                        breathingTimerValue = 4;
+                        stateText.innerText = "Tarik Napas Anda...";
+                        circleOuter.style.animation = "breathe-inhale 4s infinite linear";
+                    }
+                }
+            }, 1000);
+        }
+
+        function logDailyMood(moodName, iconClass, colorClass) {
+            const statusBox = document.getElementById("mood-status-box");
+            if (!statusBox) return;
+            statusBox.classList.remove("hidden");
+            statusBox.innerHTML = `
+                <div class="flex items-center justify-center gap-2 ${colorClass}">
+                    <i class="fas ${iconClass} animate-bounce"></i>
+                    <span>Tercatat: Anda merasa ${moodName} hari ini. Tetap semangat!</span>
+                </div>
+            `;
+            showToast(`Suasana hati "${moodName}" sukses disimpan!`);
+        }
+
+        function updateAssessmentHistoryUI() {
+            const listContainer = document.getElementById("zen-history-list");
+            if (!listContainer) return;
+            const activeUserSubmissions = dbSubmissions.filter(function(s) { 
+                return s.name === currentUserData.name || s.name === "Dewi Safitri"; 
+            });
+
+            if (activeUserSubmissions.length === 0) {
+                listContainer.innerHTML = `<div class="text-center text-theme-500 py-4">Belum melakukan pengisian kuesioner.</div>`;
+                return;
+            }
+
+            listContainer.innerHTML = "";
+            activeUserSubmissions.forEach(function(sub) {
+                const item = document.createElement("div");
+                item.className = "flex justify-between items-center bg-[#FAF6F0] p-2.5 border border-theme-200 rounded-xl shadow-sm mb-1.5";
+                let levelStyle = "text-[#2E7D32] bg-emerald-50 border-emerald-200";
+                if (sub.level === "SANGAT TINGGI") levelStyle = "text-red-700 bg-red-50 border-red-200";
+                else if (sub.level === "SEDANG") levelStyle = "text-amber-800 bg-amber-50 border-amber-200";
+
+                item.innerHTML = `
+                    <div>
+                        <span class="font-extrabold text-theme-900 block">` + sub.date + `</span>
+                        <span class="text-[9px] text-theme-600 block">Skor: ` + sub.score + ` / 5.0</span>
+                    </div>
+                    <span class="px-2 py-0.5 rounded border text-[9px] font-black   ` + levelStyle + `">` + sub.level + `</span>
+                `;
+                listContainer.appendChild(item);
+            });
+        }
+
+        // Jalankan sinkronisasi awal saat halaman dimuat
+        console.log("RAHMAH TEST 123");
+window.addEventListener('load', async function() {
+    console.log("Memulai sinkronisasi Firebase...");
+
+    try {
+        await authenticateAndSync();
+
+        setTimeout(() => {
+            console.log("Firebase Active:", isFirebaseActive);
+            console.log("Current User:", currentUser);
+            console.log("Jumlah Data:", dbSubmissions.length);
+        }, 2000);
+
+    } catch(err) {
+        console.error("Gagal sinkronisasi:", err);
+    }
+});
+console.log("RAHMAH DEPLOY TEST");
+    </script>
+</body>
+</html>
